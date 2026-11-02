@@ -5,14 +5,10 @@
 
 // macOS native canvas implementation.
 //
-// Mirrors the Linux two-window model: the canvas owns its own borderless SDL
-// Metal window which is attached as a Cocoa child of the chrome window (via
-// SDL_SetWindowParent) and docked in the region below the chrome strip. Cocoa
-// child windows move with their parent and stay ordered above it, so the
-// chrome (tab strip + URL bar) and the Filament canvas read as one browser
-// window -- the macOS analogue of the X11 XReparentWindow path. Creates an SDL
-// Metal view to provide the CAMetalLayer that Filament's Metal backend
-// requires. This file is compiled on macOS only; CMake marks it
+// The Filament CAMetalLayer is a subview of the chrome window, placed below
+// the chrome strip. The canvas SDL window stays hidden so its black backing
+// cannot cover that present. The frame re-docks the view when the chrome
+// moves or resizes. This file is compiled on macOS only; CMake marks it
 // HEADER_FILE_ONLY on other platforms.
 
 struct SDL_Window;

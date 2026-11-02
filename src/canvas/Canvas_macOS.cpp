@@ -2,12 +2,10 @@
 
 // Apple (macOS + iOS) native canvas implementation.
 //
-// macOS: the canvas owns its own borderless SDL Metal window, attached as a
-// Cocoa child of the chrome window via SDL_SetWindowParent and docked below the
-// chrome strip. This mirrors the Linux X11 reparent path (Canvas_Linux.cpp)
-// and the Win32 WS_CHILD path -- a two-window browser frame where the chrome
-// (RmlUi tab strip + URL bar) sits on top and the Filament canvas fills the
-// content region. Both the chrome and this canvas are non-HiDPI SDL windows,
+// macOS: Filament's CAMetalLayer is a subview of the chrome window, in the
+// region below the chrome strip. The separate canvas SDL window stays hidden;
+// its backing is black and was covering the present. Both windows are
+// non-HiDPI, so window points equal pixels.
 // so window points equal pixels and the docking geometry stays in one unit.
 // pParentHandle is the chrome's SDL_Window* (APPFRAME_SDL::ParentNativeHandle).
 //
@@ -24,12 +22,12 @@ using namespace RUBIDIUM;
 static const char* kMetalLayerProperty = "rubidium.metal.layer";
 
 #if defined(RUBIDIUM_PLATFORM_MACOS)
-// Defined in Canvas_Metal.mm (Objective-C++). Pins the CAMetalLayer's colour
-// space to sRGB so Filament's Metal present matches the Windows Vulkan path
-// instead of rendering dark. See Canvas_Metal.mm for the full rationale.
+// Defined in Canvas_Metal.mm (Objective-C++). Moves the SDL Metal view onto
+// the chrome window and sizes its drawable. See Canvas_Metal.mm.
 namespace RUBIDIUM
 {
-   void Canvas_ConfigureMetalLayer (void* pLayer);
+   void Canvas_InstallMetalView (SDL_Window* pWindow, SDL_Window* pParent, void* pMetalView, int nX, int nY, int nWidth, int nHeight);
+   void Canvas_OrderAbove (SDL_Window* pWindow, SDL_Window* pParent);
    void Canvas_SetNativeVisible (SDL_Window* pWindow, bool bVisible);
 }
 #endif
@@ -70,17 +68,6 @@ bool CANVAS_NATIVE::Initialize (void* pParentHandle, int nWidth, int nHeight)
 
    if (m_pWindow)
    {
-#if defined(RUBIDIUM_PLATFORM_MACOS)
-      // Attach as a Cocoa child of the chrome window: stays ordered above the
-      // chrome and moves with it. SDL_SetWindowParent maps to [parent
-      // addChildWindow:child ...] on macOS -- the analogue of XReparentWindow.
-      if (m_pParentWindow)
-      {
-         if (!SDL_SetWindowParent (m_pWindow, m_pParentWindow))
-            m_pLogger->Log (LOGGER::kLOGLEVEL_Warning, "CANVAS", std::string ("SDL_SetWindowParent failed: ") + SDL_GetError ());
-      }
-#endif
-
       m_pMetalView = SDL_Metal_CreateView (m_pWindow);
       if (m_pMetalView)
       {
@@ -90,7 +77,7 @@ bool CANVAS_NATIVE::Initialize (void* pParentHandle, int nWidth, int nHeight)
             SDL_PropertiesID nProps = SDL_GetWindowProperties (m_pWindow);
             SDL_SetPointerProperty (nProps, kMetalLayerProperty, pLayer);
 #if defined(RUBIDIUM_PLATFORM_MACOS)
-            Canvas_ConfigureMetalLayer (pLayer);
+            Canvas_InstallMetalView (m_pWindow, m_pParentWindow, m_pMetalView, 0, 0, nWidth, nHeight);
 #endif
          }
          else m_pLogger->Log (LOGGER::kLOGLEVEL_Warning, "CANVAS", "SDL_Metal_GetLayer returned null");
@@ -111,20 +98,23 @@ void CANVAS_NATIVE::SetVisible (bool bVisible)
    {
       if (bVisible)
       {
-         if (m_bOwnsWindow && m_pParentWindow)
-            SDL_SetWindowParent (m_pWindow, m_pParentWindow);
-
+#if defined(RUBIDIUM_PLATFORM_MACOS)
+         // The layer lives in the chrome window. Showing this window paints
+         // a black rectangle over that present.
+         ApplyChildGeometry ();
+         Canvas_SetNativeVisible (m_pWindow, false);
+         SDL_HideWindow (m_pWindow);
+#else
          SDL_ShowWindow (m_pWindow);
          ApplyChildGeometry ();
          Canvas_SetNativeVisible (m_pWindow, true);
          SDL_RaiseWindow (m_pWindow);
+#endif
       }
       else
       {
-         // orderOut is required for reparented Metal children — SDL_HideWindow
-         // alone can leave the child visible when the parent hides. Keep the
-         // Cocoa parent link so the Metal layer survives the next show (detaching
-         // with SDL_SetWindowParent(nullptr) broke GLB preview on re-open).
+         // orderOut is required — SDL_HideWindow alone can leave the borderless
+         // canvas visible after the chrome hides.
          Canvas_SetNativeVisible (m_pWindow, false);
          SDL_HideWindow (m_pWindow);
       }
@@ -145,6 +135,12 @@ void CANVAS_NATIVE::ApplyChildGeometry ()
 
       SDL_SetWindowPosition (m_pWindow, nParentX + m_nChildX, nParentY + m_nChildY);
       SDL_SetWindowSize (m_pWindow, m_nChildW, m_nChildH);
+
+#if defined(RUBIDIUM_PLATFORM_MACOS)
+      // Filament reads rubidium.metal.layer when it creates the swapchain,
+      // which happens after the first Show.
+      Canvas_InstallMetalView (m_pWindow, m_pParentWindow, m_pMetalView, m_nChildX, m_nChildY, m_nChildW, m_nChildH);
+#endif
    }
 }
 
