@@ -294,6 +294,7 @@ void CANVAS::ProcessInput (SNEEZE::VIEWPORT* pViewport)
    // the same way -- the chrome window holds focus but SDL still tracks physical
    // key state application-wide. Both polls are session-wide, so require this
    // frame to be foreground (Win32) or an SDL window to hold keyboard focus.
+   // Quest has no SDL window, so no window can hold focus; skip that test there.
    // Suppress while a text field is capturing input so the URL bar can type.
    bool bCaptureKeys = true;
 
@@ -320,7 +321,7 @@ void CANVAS::ProcessInput (SNEEZE::VIEWPORT* pViewport)
       }
    }
 #else
-   if (!SDL_GetKeyboardFocus ()  ||  APPNATIVE::GetInstance ()->MovementKeysSuppressed ())
+   if ((m_pWindow  &&  !SDL_GetKeyboardFocus ())  ||  APPNATIVE::GetInstance ()->MovementKeysSuppressed ())
       bCaptureKeys = false;
 #endif
 
