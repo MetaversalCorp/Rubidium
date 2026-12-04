@@ -366,7 +366,7 @@ span.tick
    <div id="sidebar">
       <div class="nav-item active" id="nav-startup"><span class="nav-icon">&#xE8AC;</span><span class="nav-label">On startup</span></div>
       <div class="nav-item"        id="nav-movement"><span class="nav-icon">&#xE9E4;</span><span class="nav-label">Movement</span></div>
-      <div class="nav-item"        id="nav-about"><span class="nav-icon">&#xE80B;</span><span class="nav-label">About Rubidium</span></div>
+      <div class="nav-item"        id="nav-about"><span class="nav-icon">&#xE80B;</span><span class="nav-label">About [{PRODUCT-NAME}]</span></div>
    </div>
    <div id="main">
       <div class="panel active" id="panel-startup">
@@ -398,11 +398,11 @@ span.tick
          </div>
       </div>
       <div class="panel" id="panel-about">
-         <div class="section-title">About Rubidium</div>
+         <div class="section-title">About [{PRODUCT-NAME}]</div>
          <div class="about-card">
             <div class="about-head">
                <img class="about-logo" src="[{LOGO-PATH}]"/>
-               <div class="about-name">Rubidium</div>
+               <div class="about-name">[{PRODUCT-NAME}]</div>
             </div>
             <div class="about-sep"></div>
             <div class="about-status">
@@ -549,12 +549,15 @@ span.tick
          if (nPos != std::string::npos)
             sRmlDocument.replace (nPos, 15, APPNATIVE::GetInstance ()->sFontFamily ());
 
-         // The Rubidium logo ships next to the executable (deployed by the build
+         // The product logo ships next to the executable (deployed by the build
          // into <basepath>/images/). RmlUi loads <img> through the default file
          // interface, so the src must be an absolute path with forward slashes.
          std::string sLogoPath = LogoPath ();
          while ((nPos = sRmlDocument.find ("[{LOGO-PATH}]")) != std::string::npos)
             sRmlDocument.replace (nPos, 13, sLogoPath);
+
+         while ((nPos = sRmlDocument.find ("[{PRODUCT-NAME}]")) != std::string::npos)
+            sRmlDocument.replace (nPos, 16, PRODUCT_NAME);
 
          if (m_Window.LoadDocument (sRmlDocument))
          {
