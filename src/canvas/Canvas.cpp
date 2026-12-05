@@ -381,6 +381,7 @@ void CANVAS::ProcessInput (SNEEZE::VIEWPORT* pViewport)
    pViewport->Input_Mouse     (nMouseDX, nMouseDY, dScrollY, bMouseLeft, bMouseRight);
    pViewport->Input_Key       (bKeySpace, bKeyPlus, bKeyMinus, bKeyA, bKeyS, bKeyD, bKeyW, bKeyCtrl);
    pViewport->Input_MoveScale (pApp->MovementScale ());
+   pViewport->Ambient         (pApp->AmbientLight ());
 
    // Left-button edges become one world ray. Move, press, and release all
    // share it; the engine hits panels and the orbit camera keeps the rest.

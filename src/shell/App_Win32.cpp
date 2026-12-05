@@ -239,7 +239,8 @@ public:
 
                   m_pSneeze = new SNEEZE::ENGINE (m_pApp);
 
-                  Config.bBoundingBox = jSettings["developer"]["boundingbox"];
+                  Config.bLines    = jSettings["developer"]["lines"];
+                  Config.bMovement = jSettings["developer"]["movement"];
 
                   if (m_pSneeze->Initialize (Config))
                   {

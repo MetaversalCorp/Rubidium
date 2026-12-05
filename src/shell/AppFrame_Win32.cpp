@@ -293,8 +293,9 @@ public:
       AppendMenuA (m_hPopupMenu, MF_SEPARATOR, 0, nullptr);
       AppendMenuA (m_hPopupMenu, MF_STRING, IDM_INSPECTOR_RML, "Inspector\tF12");
       AppendMenuA (m_hPopupMenu, MF_SEPARATOR, 0, nullptr);
-      AppendMenuA (m_hPopupMenu, MF_STRING, IDM_DEVELOPER_WINDOW,       "Show Developer Console");
-      AppendMenuA (m_hPopupMenu, MF_STRING, IDM_DEVELOPER_BOUNDINGBOX,  "Show Developer BoundingBox");
+      AppendMenuA (m_hPopupMenu, MF_STRING, IDM_DEVELOPER_WINDOW,    "Show Developer Console");
+      AppendMenuA (m_hPopupMenu, MF_STRING, IDM_DEVELOPER_LINES,     "Show Developer Lines");
+      AppendMenuA (m_hPopupMenu, MF_STRING, IDM_DEVELOPER_MOVEMENT,  "Show Developer Movement");
       AppendMenuA (m_hPopupMenu, MF_SEPARATOR, 0, nullptr);
       AppendMenuA (m_hPopupMenu, MF_STRING, IDM_RELEASE_NOTES, "Release Notes");
       AppendMenuA (m_hPopupMenu, MF_STRING, IDM_CHECK_UPDATE, "Check for Updates");
@@ -302,7 +303,8 @@ public:
       AppendMenuA (m_hPopupMenu, MF_STRING, IDM_EXIT, "Exit");
 
       CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_WINDOW,      jSettings["developer"].value ("console", false) ? MF_CHECKED : MF_UNCHECKED);
-      CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_BOUNDINGBOX, jSettings["developer"].value ("boundingbox", false) ? MF_CHECKED : MF_UNCHECKED);
+      CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_LINES,       jSettings["developer"].value ("lines", false) ? MF_CHECKED : MF_UNCHECKED);
+      CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_MOVEMENT,    jSettings["developer"].value ("movement", false) ? MF_CHECKED : MF_UNCHECKED);
 
       UpdateLogLevelMenu ();
 
@@ -894,20 +896,38 @@ public:
       jSettings["developer"]["console"] = !bConsole;
    }
 
-   void DeveloperBoundingBox ()
+   void DeveloperLines ()
    {
       SNEEZE::ENGINE::CONFIG Config;
 
       m_pSneeze->GetConfig (Config);
 
       nlohmann::json& jSettings = APPNATIVE::GetInstance ()->SettingToJSON ();
-      Config.bBoundingBox = jSettings["developer"].value ("boundingbox", false);
+      Config.bLines = jSettings["developer"].value ("lines", false);
 
-      Config.bBoundingBox = !Config.bBoundingBox;
+      Config.bLines = !Config.bLines;
 
-      CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_BOUNDINGBOX, Config.bBoundingBox ? MF_CHECKED : MF_UNCHECKED);
+      CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_LINES, Config.bLines ? MF_CHECKED : MF_UNCHECKED);
 
-      jSettings["developer"]["boundingbox"] = Config.bBoundingBox;
+      jSettings["developer"]["lines"] = Config.bLines;
+
+      m_pSneeze->SetConfig (Config);
+   }
+
+   void DeveloperMovement ()
+   {
+      SNEEZE::ENGINE::CONFIG Config;
+
+      m_pSneeze->GetConfig (Config);
+
+      nlohmann::json& jSettings = APPNATIVE::GetInstance ()->SettingToJSON ();
+      Config.bMovement = jSettings["developer"].value ("movement", false);
+
+      Config.bMovement = !Config.bMovement;
+
+      CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_MOVEMENT, Config.bMovement ? MF_CHECKED : MF_UNCHECKED);
+
+      jSettings["developer"]["movement"] = Config.bMovement;
 
       m_pSneeze->SetConfig (Config);
    }
@@ -2075,7 +2095,8 @@ LRESULT CALLBACK APPFRAME_NATIVE::WndProc (HWND hWnd, UINT message, WPARAM wPara
             case IDM_RELEASE_NOTES:          pImpl->ShowReleaseNotes ();                     break;
             case IDM_SETTINGS:               pImpl->ShowSettings ();                         break;
             case IDM_DEVELOPER_WINDOW:       pImpl->DeveloperWindow ();                      break;
-            case IDM_DEVELOPER_BOUNDINGBOX:  pImpl->DeveloperBoundingBox ();                 break;
+            case IDM_DEVELOPER_LINES:        pImpl->DeveloperLines ();                       break;
+            case IDM_DEVELOPER_MOVEMENT:     pImpl->DeveloperMovement ();                    break;
             case IDM_CHECK_UPDATE:           pImpl->UpdateCheck ();                          break;
 
             case IDM_EXIT:

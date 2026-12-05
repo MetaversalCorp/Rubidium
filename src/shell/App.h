@@ -86,6 +86,18 @@ namespace RUBIDIUM
       void  MovementSpeedPosition (int nPosition);
       float MovementScale ()        const;
 
+      // === Ambient light (scene-global ambient intensity)
+      //
+      // Persisted under "movement.ambient" as a float in [0, 1]. Driven by the
+      // Settings "Ambient Light" slider (0 to 0.3, 0.01 per hashmark) and pushed
+      // to the engine every frame by CANVAS::ProcessInput (VIEWPORT::Ambient).
+      static constexpr float kAmbientLightMin     = 0.0f;
+      static constexpr float kAmbientLightMax     = 1.0f;
+      static constexpr float kAmbientLightDefault = 0.2f;
+
+      float AmbientLight () const;
+      void  AmbientLight (float dAmbient);
+
       // === Accessors
       std::string const & sHomePath ()   const &;
       std::string const & sFontFamily () const &;

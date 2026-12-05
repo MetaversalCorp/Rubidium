@@ -132,6 +132,12 @@ div.section-title
    padding-bottom: 8dp;
 }
 
+div.block-gap
+{
+   display: block;
+   height: 24dp;
+}
+
 div.card
 {
    display: flex;
@@ -294,6 +300,26 @@ span.speed-end
    flex-shrink: 0;
 }
 
+/* Fixed-width label column + left end-label so the Speed and Ambient slider  */
+/* tracks start at the same x regardless of the text in front of them.        */
+div.slider-label
+{
+   font-size: 13dp;
+   color: #5f6368;
+   width: 80dp;
+   flex-shrink: 0;
+   white-space: nowrap;
+}
+
+span.slider-end-left
+{
+   font-size: 12dp;
+   color: #5f6368;
+   width: 32dp;
+   text-align: right;
+   flex-shrink: 0;
+}
+
 div.speed-slider-wrap
 {
    display: flex;
@@ -344,7 +370,9 @@ div.speed-ticks
    display: flex;
    flex-direction: row;
    justify-content: space-between;
+   box-sizing: border-box;
    width: 320dp;
+   padding: 0 8dp;   /* half the 16dp thumb -- aligns end ticks with the thumb center travel */
    margin-top: 4dp;
 }
 
@@ -354,6 +382,16 @@ span.tick
    width: 1px;
    height: 6dp;
    background: #DADCE0;
+}
+
+div.ambient-value
+{
+   font-size: 13dp;
+   color: #D93025;
+   width: 80dp;
+   text-align: left;
+   flex-shrink: 0;
+   white-space: nowrap;
 }
 </style>
 </head>
@@ -365,7 +403,7 @@ span.tick
 <div id="content">
    <div id="sidebar">
       <div class="nav-item active" id="nav-startup"><span class="nav-icon">&#xE8AC;</span><span class="nav-label">On startup</span></div>
-      <div class="nav-item"        id="nav-movement"><span class="nav-icon">&#xE9E4;</span><span class="nav-label">Movement</span></div>
+      <div class="nav-item"        id="nav-movement"><span class="nav-icon">&#xE9E4;</span><span class="nav-label">UI</span></div>
       <div class="nav-item"        id="nav-about"><span class="nav-icon">&#xE80B;</span><span class="nav-label">About [{PRODUCT-NAME}]</span></div>
    </div>
    <div id="main">
@@ -385,14 +423,29 @@ span.tick
          <div class="section-title">Movement</div>
          <div class="card">
             <div class="card-info">
-               <div class="card-label">Speed:</div>
+               <div class="slider-label">Speed:</div>
                <div class="speed-control">
-                  <span class="speed-end">Slow</span>
+                  <span class="slider-end-left">Slow</span>
                   <div class="speed-slider-wrap">
                      <input type="range" id="speed-input" class="speed-slider" min="1" max="50" step="1" value="25"/>
                      <div class="speed-ticks"><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span></div>
                   </div>
                   <span class="speed-end">Fast</span>
+               </div>
+            </div>
+         </div>
+         <div class="block-gap"></div>
+         <div class="section-title">Ambient Light</div>
+         <div class="card">
+            <div class="card-info">
+               <div class="ambient-value" id="ambient-value">0.02</div>
+               <div class="speed-control">
+                  <span class="slider-end-left">0</span>
+                  <div class="speed-slider-wrap">
+                     <input type="range" id="ambient-input" class="speed-slider" min="0" max="0.3" step="0.01" value="0.02"/>
+                     <div class="speed-ticks"><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span></div>
+                  </div>
+                  <span class="speed-end">0.3</span>
                </div>
             </div>
          </div>
@@ -429,6 +482,8 @@ span.tick
       m_pHomeInput    (nullptr),
       m_pBtnChange    (nullptr),
       m_pSpeedInput   (nullptr),
+      m_pAmbientInput (nullptr),
+      m_pAmbientValue (nullptr),
       m_bEditing      (false),
       m_pOwner        (nullptr)
    {
@@ -446,7 +501,10 @@ span.tick
       // The '+'/'-' keys may have moved the stored speed position while Settings
       // was closed; re-sync the slider each time the window is shown.
       if (bVisible)
+      {
          pThis->RefreshSpeedSlider ();
+         pThis->RefreshAmbientSlider ();
+      }
 
 #ifdef RUBIDIUM_PLATFORM_WINDOWS
       HWND hOwner = static_cast<HWND> (pThis->m_pOwner);
@@ -485,6 +543,7 @@ span.tick
          if (m_pBtnChange)   m_pBtnChange  ->RemoveEventListener (Rml::EventId::Click,   this);
          if (m_pHomeInput)   m_pHomeInput  ->RemoveEventListener (Rml::EventId::Keydown, this);
          if (m_pSpeedInput)  m_pSpeedInput ->RemoveEventListener (Rml::EventId::Change,  this);
+         if (m_pAmbientInput)m_pAmbientInput->RemoveEventListener (Rml::EventId::Change,  this);
       }
    }
 
@@ -573,12 +632,15 @@ span.tick
             m_pHomeInput     = pDoc->GetElementById ("home-input");
             m_pBtnChange     = pDoc->GetElementById ("btn-change");
             m_pSpeedInput    = pDoc->GetElementById ("speed-input");
+            m_pAmbientInput  = pDoc->GetElementById ("ambient-input");
+            m_pAmbientValue  = pDoc->GetElementById ("ambient-value");
 
-            if (m_pNavStartup && m_pNavMovement && m_pNavAbout && m_pHomeValue && m_pHomeInput && m_pBtnChange && m_pSpeedInput)
+            if (m_pNavStartup && m_pNavMovement && m_pNavAbout && m_pHomeValue && m_pHomeInput && m_pBtnChange && m_pSpeedInput && m_pAmbientInput && m_pAmbientValue)
             {
                m_pHomeValue->SetInnerRML (UTILS::Escape (HomeUrl ()));
 
                RefreshSpeedSlider ();
+               RefreshAmbientSlider ();
 
                std::string sVersion ("Version ");
 
@@ -593,6 +655,7 @@ span.tick
                m_pBtnChange  ->AddEventListener (Rml::EventId::Click,   this);
                m_pHomeInput  ->AddEventListener (Rml::EventId::Keydown, this);
                m_pSpeedInput ->AddEventListener (Rml::EventId::Change,  this);
+               m_pAmbientInput->AddEventListener (Rml::EventId::Change,  this);
 
                bResult = true;
             }
@@ -614,7 +677,10 @@ span.tick
       // The speed keys ('+'/'-') can change the stored position while Settings is
       // open, so re-sync the slider whenever the Movement panel is shown.
       if (pNav == m_pNavMovement)
+      {
          RefreshSpeedSlider ();
+         RefreshAmbientSlider ();
+      }
    }
 
    // Point the slider at the current stored movement-speed position.
@@ -624,6 +690,30 @@ span.tick
 
       if (m_pSpeedInput)
          m_pSpeedInput->SetAttribute ("value", APPNATIVE::GetInstance ()->MovementSpeedPosition ());
+   }
+
+   // Format an ambient value for the readout, trimming trailing zeros (e.g. 0.2).
+   static std::string FormatAmbient (float dAmbient)
+   {
+      char acBuffer[32];
+
+      std::snprintf (acBuffer, sizeof (acBuffer), "%g", static_cast<double> (dAmbient));
+
+      return std::string (acBuffer);
+   }
+
+   // Point the ambient slider and its readout at the current stored value.
+   void RefreshAmbientSlider ()
+   {
+      SNEEZE::ENGINE::UI_GUARD uiGuard;   // serialize process-global RmlUi access
+
+      float dAmbient = APPNATIVE::GetInstance ()->AmbientLight ();
+
+      if (m_pAmbientInput)
+         m_pAmbientInput->SetAttribute ("value", dAmbient);
+
+      if (m_pAmbientValue)
+         m_pAmbientValue->SetInnerRML (FormatAmbient (dAmbient));
    }
 
    void SaveHome ()
@@ -655,6 +745,14 @@ span.tick
       {
          int nPosition = static_cast<int> (Event.GetParameter<float> ("value", static_cast<float> (APP::kMovementSpeedDefault)) + 0.5f);
          APPNATIVE::GetInstance ()->MovementSpeedPosition (nPosition);
+      }
+      else if (Event.GetId () == Rml::EventId::Change  &&  pElement == m_pAmbientInput)
+      {
+         float dAmbient = Event.GetParameter<float> ("value", APP::kAmbientLightDefault);
+         APPNATIVE::GetInstance ()->AmbientLight (dAmbient);
+
+         if (m_pAmbientValue)
+            m_pAmbientValue->SetInnerRML (FormatAmbient (dAmbient));
       }
       else if (Event.GetId () == Rml::EventId::Click)
       {
@@ -706,6 +804,8 @@ span.tick
    Rml::Element* m_pHomeInput;
    Rml::Element* m_pBtnChange;
    Rml::Element* m_pSpeedInput;
+   Rml::Element* m_pAmbientInput;
+   Rml::Element* m_pAmbientValue;
    bool          m_bEditing;
    void*         m_pOwner;
 };

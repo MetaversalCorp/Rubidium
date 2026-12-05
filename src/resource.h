@@ -23,7 +23,8 @@
 #define IDM_RELEASE_NOTES              0x0208
 #define IDM_INSPECTOR_RML              0x0280
 #define IDM_DEVELOPER_WINDOW           0x0290
-#define IDM_DEVELOPER_BOUNDINGBOX      0x0291
+#define IDM_DEVELOPER_LINES            0x0291
+#define IDM_DEVELOPER_MOVEMENT         0x0292
 
 #ifndef IDC_STATIC
 #define IDC_STATIC				-1

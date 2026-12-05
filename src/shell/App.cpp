@@ -62,7 +62,8 @@ APP::APP (std::string sHomePath, ILOGGER* pILogger) :
       },
       {
          "movement", {
-            {"speed", kMovementSpeedDefault}
+            {"speed",   kMovementSpeedDefault},
+            {"ambient", kAmbientLightDefault}
          }
       },
       {
@@ -82,7 +83,8 @@ APP::APP (std::string sHomePath, ILOGGER* pILogger) :
       {
          "developer", {
             { "console",      false },
-            { "boundingbox",  false }
+            { "lines",        false },
+            { "movement",     false }
          }
       },
       {
@@ -227,6 +229,23 @@ int APP::MovementSpeedPosition () const
 void APP::MovementSpeedPosition (int nPosition)
 {
    m_jSettings["movement"]["speed"] = std::clamp (nPosition, kMovementSpeedMin, kMovementSpeedMax);
+}
+
+float APP::AmbientLight () const
+{
+   float dAmbient = kAmbientLightDefault;
+
+   auto it = m_jSettings.find ("movement");
+
+   if (it != m_jSettings.end ()  &&  it->is_object ())
+      dAmbient = it->value ("ambient", kAmbientLightDefault);
+
+   return std::clamp (dAmbient, kAmbientLightMin, kAmbientLightMax);
+}
+
+void APP::AmbientLight (float dAmbient)
+{
+   m_jSettings["movement"]["ambient"] = std::clamp (dAmbient, kAmbientLightMin, kAmbientLightMax);
 }
 
 float APP::MovementScale () const
