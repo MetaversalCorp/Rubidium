@@ -214,6 +214,9 @@ bool APPFRAMETAB_SDL::CreateContext (bool bReset)
    {
       m_pViewport = m_pContext->Viewport ();
 
+      if (m_pSettingsRml)
+         m_pSettingsRml->Viewport (m_pViewport);
+
       if (m_pInspectorRml)
       {
          m_pInspectorRml->SetContext (m_pContext);
@@ -233,6 +236,9 @@ void APPFRAMETAB_SDL::DestroyContext ()
 
    if (m_pContext)
    {
+      if (m_pSettingsRml)
+         m_pSettingsRml->Viewport (nullptr);
+
       m_pSneeze->Context_Close (m_pContext);
       m_pContext  = nullptr;
       m_pViewport = nullptr;
@@ -313,6 +319,7 @@ void APPFRAMETAB_SDL::ShowSettings (void* pOwner)
    if (m_pSettingsRml)
    {
       m_pSettingsRml->SetOwner (pOwner);
+      m_pSettingsRml->Viewport (m_pViewport);
 
       // Always bring the (single) Settings window to the front rather than
       // toggling it -- de-minimizes it if the user had minimized it. Closing is

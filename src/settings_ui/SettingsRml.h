@@ -7,6 +7,11 @@
 #ifndef RUBIDIUM_SETTINGS_UI_SETTINGSRML_H
 #define RUBIDIUM_SETTINGS_UI_SETTINGSRML_H
 
+namespace SNEEZE
+{
+   class VIEWPORT;
+}
+
 namespace RUBIDIUM
 {
    class SETTINGS_RML
@@ -29,6 +34,11 @@ namespace RUBIDIUM
       // Owner window (native handle) disabled while the modal Settings window is
       // shown, re-enabled when it closes. Set before the first Toggle ().
       void SetOwner (void* hOwner);
+
+      // The owning tab's viewport, whose presentation values (ambient light,
+      // celestial spread, time scale) the sliders show and adjust. Null while
+      // the tab has no context; the sliders then neither read nor write.
+      void Viewport (SNEEZE::VIEWPORT* pViewport);
 
    private:
       class Impl;

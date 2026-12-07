@@ -33,3 +33,5 @@ _manifest-staging/
 Thumbs.db
 .DS_Store
 *.bak
+.cursor/rules/jim-build-role.mdc
+build-lunch.log

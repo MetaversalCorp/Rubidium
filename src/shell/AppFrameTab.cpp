@@ -249,6 +249,9 @@ bool APPFRAMETAB_NATIVE::CreateContext (bool bReset)
    {
       m_pViewport = m_pContext->Viewport ();
 
+      if (m_pSettingsRml)
+         m_pSettingsRml->Viewport (m_pViewport);
+
       struct ENUM_PURGE : SNEEZE::IENUM_FILE
       {
          void OnAsset (SNEEZE::FILE* pFile) override
@@ -284,6 +287,9 @@ void APPFRAMETAB_NATIVE::DestroyContext ()
 
    if (m_pContext)
    {
+      if (m_pSettingsRml)
+         m_pSettingsRml->Viewport (nullptr);
+
       m_pSneeze->Context_Close (m_pContext);
       m_pContext = nullptr;
       m_pViewport = nullptr;
@@ -380,6 +386,7 @@ void APPFRAMETAB_NATIVE::ShowSettings ()
    if (m_pSettingsRml)
    {
       m_pSettingsRml->SetOwner ((void*) m_hwndOwner);
+      m_pSettingsRml->Viewport (m_pViewport);
       m_pSettingsRml->Toggle ();
    }
 }

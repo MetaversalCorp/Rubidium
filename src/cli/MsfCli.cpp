@@ -1,6 +1,7 @@
 // Copyright 2026 Metaversal Corporation. All rights reserved.
 
 #include "cli/MsfCli.h"
+#include "Brand.h"
 
 namespace RUBIDIUM
 {
@@ -42,10 +43,10 @@ static void PrintUsage ()
 {
    std::cerr
       << "Usage:\n"
-      << "  Sign:    Rubidium --sign --payload <json> --key <key.pem> --cert <cert.pem>\n"
+      << "  Sign:    " PRODUCT_NAME " --sign --payload <json> --key <key.pem> --cert <cert.pem>\n"
       << "                   [--chain <ca.pem>] [--alg RS256] --out <file.msf>\n"
       << "\n"
-      << "  Verify:  Rubidium --verify <file.msf> [--trust <ca.pem>]\n";
+      << "  Verify:  " PRODUCT_NAME " --verify <file.msf> [--trust <ca.pem>]\n";
 }
 
 // ---------------------------------------------------------------------------

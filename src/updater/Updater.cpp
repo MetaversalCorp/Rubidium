@@ -212,9 +212,9 @@ bool UPDATER::Prompt ()
    bool bResult = true;
    IUPDATER::ePROMPT eResult;
 
-   std::string sMsg = "Rubidium " + StagedVersion () + " is available.\n\n";
+   std::string sMsg = PRODUCT_NAME " " + StagedVersion () + " is available.\n\n";
    std::string sNotes = StagedNotes ();
-   std::string sTitle = "Rubidium Updater";
+   std::string sTitle = PRODUCT_NAME " Updater";
 
    if (!sNotes.empty ())
       sMsg += sNotes + "\n\n";

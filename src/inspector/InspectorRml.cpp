@@ -3,6 +3,7 @@
 #include "rmlui_sdl/RmlUi_SDL.h"
 
 #include "inspector/InspectorRml.h"
+#include "Brand.h"
 #include "inspector/preview3d/Preview3D.h"
 #include "inspector/elements/Elements.h"
 #include "inspector/console/Console.h"
@@ -220,7 +221,7 @@ R"rml(
       int nWidth  = jInsp.value ("width",  1280);
       int nHeight = jInsp.value ("height", 720);
 
-      if (m_Window.Initialize ("Rubidium Inspector", nWidth, nHeight))
+      if (m_Window.Initialize (PRODUCT_NAME " Inspector", nWidth, nHeight))
       {
          int nX = jInsp.value ("x", -1);
          int nY = jInsp.value ("y", -1);
