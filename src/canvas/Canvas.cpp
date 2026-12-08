@@ -12,7 +12,7 @@ CANVAS::CANVAS (LOGGER* pLogger, std::string sName) :
    dScrollY (0.0f),
    bKeySpace (false), bKeyPlus (false), bKeyMinus (false), bKeySlash (false),
    bKeyA (false), bKeyS (false), bKeyD (false), bKeyW (false),
-   bKeyCtrl (false),
+   bKeyCtrl (false), bKeyShift (false),
    m_pWindow (nullptr),
    m_pSDLRenderer (nullptr),
    m_pTexture (nullptr),
@@ -148,6 +148,8 @@ void CANVAS::HandleEvent (SDL_Event& Event)
          break;
 
       case SDL_EVENT_MOUSE_WHEEL:
+         nMouseX  = static_cast<int> (Event.wheel.mouse_x);
+         nMouseY  = static_cast<int> (Event.wheel.mouse_y);
          dScrollY = Event.wheel.y;
          break;
 
@@ -185,6 +187,7 @@ void CANVAS::ApplyMovementKeyEvent (SDL_Event& Event)
    if (Event.key.key == SDLK_D)      bKeyD     = bDown;
    if (Event.key.key == SDLK_W)      bKeyW     = bDown;
    if (Event.key.key == SDLK_LCTRL  ||  Event.key.key == SDLK_RCTRL)       bKeyCtrl  = bDown;
+   if (Event.key.key == SDLK_LSHIFT ||  Event.key.key == SDLK_RSHIFT)      bKeyShift = bDown;
 }
 
 #ifdef TEMPORARY_DIGIT_KEYS
@@ -333,6 +336,7 @@ void CANVAS::ProcessInput (SNEEZE::VIEWPORT* pViewport)
       bKeyW     = (GetAsyncKeyState ('W') & 0x8000) != 0;
       bKeySpace = (GetAsyncKeyState (VK_SPACE) & 0x8000) != 0;
       bKeyCtrl  = (GetAsyncKeyState (VK_CONTROL) & 0x8000) != 0;
+      bKeyShift = (GetAsyncKeyState (VK_SHIFT) & 0x8000) != 0;
       bKeyPlus  = ((GetAsyncKeyState (VK_OEM_PLUS)  & 0x8000) != 0)  ||  ((GetAsyncKeyState (VK_ADD)      & 0x8000) != 0);
       bKeyMinus = ((GetAsyncKeyState (VK_OEM_MINUS) & 0x8000) != 0)  ||  ((GetAsyncKeyState (VK_SUBTRACT) & 0x8000) != 0);
       bKeySlash = ((GetAsyncKeyState (VK_OEM_2)     & 0x8000) != 0)  ||  ((GetAsyncKeyState (VK_DIVIDE)   & 0x8000) != 0);
@@ -345,6 +349,7 @@ void CANVAS::ProcessInput (SNEEZE::VIEWPORT* pViewport)
       bKeyW     = aKeys[SDL_SCANCODE_W];
       bKeySpace = aKeys[SDL_SCANCODE_SPACE];
       bKeyCtrl  = aKeys[SDL_SCANCODE_LCTRL]  ||  aKeys[SDL_SCANCODE_RCTRL];
+      bKeyShift = aKeys[SDL_SCANCODE_LSHIFT] ||  aKeys[SDL_SCANCODE_RSHIFT];
       bKeyPlus  = aKeys[SDL_SCANCODE_EQUALS]  ||  aKeys[SDL_SCANCODE_KP_PLUS];
       bKeyMinus = aKeys[SDL_SCANCODE_MINUS]   ||  aKeys[SDL_SCANCODE_KP_MINUS];
       bKeySlash = aKeys[SDL_SCANCODE_SLASH]   ||  aKeys[SDL_SCANCODE_KP_DIVIDE];
@@ -358,6 +363,7 @@ void CANVAS::ProcessInput (SNEEZE::VIEWPORT* pViewport)
       bKeyW     = false;
       bKeySpace = false;
       bKeyCtrl  = false;
+      bKeyShift = false;
       bKeyPlus  = false;
       bKeyMinus = false;
       bKeySlash = false;
@@ -378,8 +384,8 @@ void CANVAS::ProcessInput (SNEEZE::VIEWPORT* pViewport)
    m_bPrevMinus = bKeyMinus;
    m_bPrevSlash = bKeySlash;
 
-   pViewport->Input_Mouse     (nMouseDX, nMouseDY, dScrollY, bMouseLeft, bMouseRight);
-   pViewport->Input_Key       (bKeySpace, bKeyPlus, bKeyMinus, bKeyA, bKeyS, bKeyD, bKeyW, bKeyCtrl);
+   pViewport->Input_Mouse     (nMouseX, nMouseY, nMouseDX, nMouseDY, dScrollY, bMouseLeft, bMouseRight);
+   pViewport->Input_Key       (bKeySpace, bKeyPlus, bKeyMinus, bKeyA, bKeyS, bKeyD, bKeyW, bKeyCtrl, bKeyShift);
    pViewport->Input_MoveScale (pApp->MovementScale ());
 
    // Left-button edges become one world ray. Move, press, and release all

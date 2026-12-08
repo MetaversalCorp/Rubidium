@@ -87,6 +87,7 @@ public:
    bool  bKeyD;
    bool  bKeyW;
    bool  bKeyCtrl;
+   bool  bKeyShift;
 
 protected:
    SDL_Window*    m_pWindow;
