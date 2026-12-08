@@ -185,10 +185,10 @@ void IW_ELEMENTS_DETAIL_COMPUTED::ShowNode (SNEEZE::NODE* pNode)
 
       if (pNode  &&  pNode->Map_Object ()  &&  pSurface)
       {
-         // tmNow comes from the owning viewport's current simulation tick. The
+         // ttNow comes from the owning viewport's current simulation tick. The
          // terrestrial chain is time-invariant, but celestial nodes in the chain
          // (if any) resolve their live orbital transform at this tick.
-         int64_t tmNow = 0;
+         int64_t ttNow = 0;
 
          if (SNEEZE::FABRIC* pFabric = pNode->Fabric ())
          {
@@ -197,7 +197,7 @@ void IW_ELEMENTS_DETAIL_COMPUTED::ShowNode (SNEEZE::NODE* pNode)
                if (SNEEZE::CONTEXT* pContext = pScene->Context ())
                {
                   if (SNEEZE::VIEWPORT* pViewport = pContext->Viewport ())
-                     tmNow = pViewport->m_tmNow;
+                     ttNow = pViewport->m_ttNow;
                }
             }
          }
@@ -226,8 +226,8 @@ void IW_ELEMENTS_DETAIL_COMPUTED::ShowNode (SNEEZE::NODE* pNode)
                RMAP::MAP::MAP_OBJECT::VEC3 vLocal;
                RMAP::MAP::MAP_OBJECT::QUAT qLocal;
 
-               pLink->Position (tmNow, vLocal);
-               pLink->Rotation (tmNow, qLocal);
+               pLink->Position (ttNow, vLocal);
+               pLink->Rotation (ttNow, qLocal);
 
                vPosition = vPosition + RotateByQuat (qRotation, vLocal);
                qRotation = QuatMultiply (qRotation, qLocal);

@@ -252,6 +252,9 @@ void APPFRAMETAB_SDL::ProcessInput ()
 
    if (m_pInspectorRml)
       m_pInspectorRml->ProcessPendingFiles ();
+
+   if (m_pSettingsRml)
+      m_pSettingsRml->Tick ();
 }
 
 void APPFRAMETAB_SDL::ApplyMovementKeyEvent (SDL_Event& Event)

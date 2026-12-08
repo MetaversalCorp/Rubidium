@@ -393,6 +393,39 @@ div.slider-value
    flex-shrink: 0;
    white-space: nowrap;
 }
+
+div.section-row
+{
+   display: flex;
+   flex-direction: row;
+   justify-content: space-between;
+   align-items: flex-end;
+   max-width: 1040dp;
+}
+
+div.section-note
+{
+   font-size: 13dp;
+   color: #5f6368;
+   padding-top: 16dp;
+   padding-bottom: 8dp;
+   white-space: nowrap;
+}
+
+div.defaults-row
+{
+   display: flex;
+   flex-direction: row;
+   align-items: center;
+}
+
+div.defaults-note
+{
+   font-size: 13dp;
+   color: #5f6368;
+   padding-left: 16dp;
+   white-space: nowrap;
+}
 </style>
 </head>
 <body>
@@ -465,7 +498,10 @@ div.slider-value
             </div>
          </div>
          <div class="block-gap"></div>
-         <div class="section-title">Time Scale</div>
+         <div class="section-row">
+            <div class="section-title">Time Scale</div>
+            <div class="section-note" id="time-value"></div>
+         </div>
          <div class="card">
             <div class="card-info">
                <div class="slider-value" id="timescale-value"></div>
@@ -493,6 +529,11 @@ div.slider-value
                   <span class="speed-end">[{TRAIL-MAX}]</span>
                </div>
             </div>
+         </div>
+         <div class="block-gap"></div>
+         <div class="defaults-row">
+            <div class="card-action" id="btn-defaults">Save as my defaults</div>
+            <div class="defaults-note" id="defaults-note"></div>
          </div>
       </div>
       <div class="panel" id="panel-about">
@@ -542,8 +583,11 @@ div.slider-value
       m_pSpreadValue  (nullptr),
       m_pTimeScaleInput (nullptr),
       m_pTimeScaleValue (nullptr),
+      m_pTimeValue    (nullptr),
       m_pTrailInput   (nullptr),
       m_pTrailValue   (nullptr),
+      m_pBtnDefaults  (nullptr),
+      m_pDefaultsNote (nullptr),
       m_bEditing      (false),
       m_bRefresh      (false),
       m_pOwner        (nullptr),
@@ -567,6 +611,7 @@ div.slider-value
       {
          pThis->RefreshSpeedSlider ();
          pThis->RefreshViewportSliders ();
+         pThis->DefaultsNote ("");
       }
 
 #ifdef RUBIDIUM_PLATFORM_WINDOWS
@@ -610,6 +655,7 @@ div.slider-value
          if (m_pSpreadInput) m_pSpreadInput ->RemoveEventListener (Rml::EventId::Change,  this);
          if (m_pTimeScaleInput) m_pTimeScaleInput->RemoveEventListener (Rml::EventId::Change, this);
          if (m_pTrailInput)  m_pTrailInput ->RemoveEventListener (Rml::EventId::Change,  this);
+         if (m_pBtnDefaults) m_pBtnDefaults->RemoveEventListener (Rml::EventId::Click,   this);
       }
    }
 
@@ -713,10 +759,13 @@ div.slider-value
             m_pSpreadValue   = pDoc->GetElementById ("spread-value");
             m_pTimeScaleInput = pDoc->GetElementById ("timescale-input");
             m_pTimeScaleValue = pDoc->GetElementById ("timescale-value");
+            m_pTimeValue     = pDoc->GetElementById ("time-value");
             m_pTrailInput    = pDoc->GetElementById ("trail-input");
             m_pTrailValue    = pDoc->GetElementById ("trail-value");
+            m_pBtnDefaults   = pDoc->GetElementById ("btn-defaults");
+            m_pDefaultsNote  = pDoc->GetElementById ("defaults-note");
 
-            if (m_pNavStartup && m_pNavMovement && m_pNavAbout && m_pHomeValue && m_pHomeInput && m_pBtnChange && m_pSpeedInput && m_pAmbientInput && m_pAmbientValue && m_pSpreadInput && m_pSpreadValue && m_pTimeScaleInput && m_pTimeScaleValue && m_pTrailInput && m_pTrailValue)
+            if (m_pNavStartup && m_pNavMovement && m_pNavAbout && m_pHomeValue && m_pHomeInput && m_pBtnChange && m_pSpeedInput && m_pAmbientInput && m_pAmbientValue && m_pSpreadInput && m_pSpreadValue && m_pTimeScaleInput && m_pTimeScaleValue && m_pTimeValue && m_pTrailInput && m_pTrailValue && m_pBtnDefaults && m_pDefaultsNote)
             {
                m_pHomeValue->SetInnerRML (UTILS::Escape (HomeUrl ()));
 
@@ -740,6 +789,7 @@ div.slider-value
                m_pSpreadInput ->AddEventListener (Rml::EventId::Change,  this);
                m_pTimeScaleInput->AddEventListener (Rml::EventId::Change, this);
                m_pTrailInput ->AddEventListener (Rml::EventId::Change,  this);
+               m_pBtnDefaults->AddEventListener (Rml::EventId::Click,   this);
 
                bResult = true;
             }
@@ -935,6 +985,71 @@ div.slider-value
       }
    }
 
+   // The tab's simulated time, right of the Time Scale title, e.g.
+   // "2027-01-01 00:00:00 UTC". Called every frame; the element is only
+   // rewritten when the shown second changes.
+   void RefreshTime ()
+   {
+      if (m_pTimeValue  &&  m_pViewport  &&  m_Window.IsVisible ())
+      {
+         std::string sTime = SNEEZE::VIEWPORT::Time_Format (m_pViewport->Time ());
+
+         if (sTime != m_sTime)
+         {
+            SNEEZE::ENGINE::UI_GUARD uiGuard;   // serialize process-global RmlUi access
+
+            std::string sShown = sTime;
+            size_t      nPos   = sShown.find ('T');
+
+            if (nPos != std::string::npos)
+               sShown[nPos] = ' ';
+            if (!sShown.empty ()  &&  sShown.back () == 'Z')
+               sShown.replace (sShown.size () - 1, 1, " UTC");
+
+            m_pTimeValue->SetInnerRML (sShown);
+            m_sTime = sTime;
+         }
+      }
+   }
+
+   void DefaultsNote (const std::string& sNote)
+   {
+      SNEEZE::ENGINE::UI_GUARD uiGuard;   // serialize process-global RmlUi access
+
+      if (m_pDefaultsNote)
+         m_pDefaultsNote->SetInnerRML (sNote);
+   }
+
+   // Save the tab's ambient, spread, time scale and trail length as the user's
+   // defaults: written to settings.json and handed to the engine, which uses
+   // them for any fabric that does not author its own.
+   void SaveDefaults ()
+   {
+      if (m_pViewport)
+      {
+         SNEEZE::ENGINE*              pEngine = m_pViewport->Engine ();
+         SNEEZE::ENGINE::USER_DEFAULT Default;
+         SNEEZE::ENGINE::CONFIG       Config;
+
+         Default.bAmbient     = true;
+         Default.fAmbient     = m_pViewport->Ambient ();
+         Default.bSpread      = true;
+         Default.fSpread      = m_pViewport->Spread ();
+         Default.bTimeScale   = true;
+         Default.fTimeScale   = m_pViewport->TimeScale ();
+         Default.bTrailLength = true;
+         Default.fTrailLength = m_pViewport->TrailLength ();
+
+         APPNATIVE::GetInstance ()->User_Default (Default);
+
+         pEngine->GetConfig (Config);
+         Config.Default = Default;
+         pEngine->SetConfig (Config);
+
+         DefaultsNote ("Saved.");
+      }
+   }
+
    void SaveHome ()
    {
       std::string sNew (m_pHomeInput->GetAttribute<Rml::String> ("value", "").c_str ());
@@ -970,7 +1085,10 @@ div.slider-value
          float fAmbient = Event.GetParameter<float> ("value", 0.0f);
 
          if (!m_bRefresh  &&  m_pViewport)
+         {
             m_pViewport->Ambient (fAmbient);
+            DefaultsNote ("");
+         }
 
          m_pAmbientValue->SetInnerRML (FormatValue (fAmbient));
       }
@@ -979,7 +1097,10 @@ div.slider-value
          float fSpread = Event.GetParameter<float> ("value", SNEEZE::VIEWPORT::SPREAD_MAX);
 
          if (!m_bRefresh  &&  m_pViewport)
+         {
             m_pViewport->Spread (fSpread);
+            DefaultsNote ("");
+         }
 
          m_pSpreadValue->SetInnerRML (FormatValue (fSpread));
       }
@@ -988,7 +1109,10 @@ div.slider-value
          float fTimeScale = TimeScale_Value (Event.GetParameter<float> ("value", 1.0f));
 
          if (!m_bRefresh  &&  m_pViewport)
+         {
             m_pViewport->TimeScale (fTimeScale);
+            DefaultsNote ("");
+         }
 
          m_pTimeScaleValue->SetInnerRML (FormatTimeScale (fTimeScale));
       }
@@ -997,7 +1121,10 @@ div.slider-value
          float fTrailLength = Event.GetParameter<float> ("value", SNEEZE::VIEWPORT::TRAIL_LENGTH_MAX);
 
          if (!m_bRefresh  &&  m_pViewport)
+         {
             m_pViewport->TrailLength (fTrailLength);
+            DefaultsNote ("");
+         }
 
          m_pTrailValue->SetInnerRML (FormatValue (fTrailLength));
       }
@@ -1014,6 +1141,10 @@ div.slider-value
          else if (pElement == m_pNavAbout)
          {
             ActivateNav (m_pNavAbout);
+         }
+         else if (pElement == m_pBtnDefaults)
+         {
+            SaveDefaults ();
          }
          else if (pElement == m_pBtnChange)
          {
@@ -1057,8 +1188,12 @@ div.slider-value
    Rml::Element* m_pSpreadValue;
    Rml::Element* m_pTimeScaleInput;
    Rml::Element* m_pTimeScaleValue;
+   Rml::Element* m_pTimeValue;
    Rml::Element* m_pTrailInput;
    Rml::Element* m_pTrailValue;
+   Rml::Element* m_pBtnDefaults;
+   Rml::Element* m_pDefaultsNote;
+   std::string   m_sTime;
    bool          m_bEditing;
    bool          m_bRefresh;
    void*         m_pOwner;
@@ -1089,6 +1224,8 @@ bool SETTINGS_RML::IsVisible () const { return m_pImpl->m_Window.IsVisible (); }
 bool SETTINGS_RML::IsOpen () const    { return m_pImpl->m_Window.IsOpen (); }
 
 void SETTINGS_RML::SetOwner (void* hOwner) { m_pImpl->m_pOwner = hOwner; }
+
+void SETTINGS_RML::Tick ()  { m_pImpl->RefreshTime (); }
 
 void SETTINGS_RML::Viewport (SNEEZE::VIEWPORT* pViewport)
 {

@@ -620,6 +620,7 @@ public:
 
       Config.bLines    = jSettings["developer"]["lines"];
       Config.bMovement = jSettings["developer"]["movement"];
+      Config.Default   = m_pApp->User_Default ();
 
       if (m_pSneeze->Initialize (Config))
       {

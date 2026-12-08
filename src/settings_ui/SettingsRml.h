@@ -35,6 +35,10 @@ namespace RUBIDIUM
       // shown, re-enabled when it closes. Set before the first Toggle ().
       void SetOwner (void* hOwner);
 
+      // Once per frame from the owning tab: keeps the simulated-time readout
+      // under the Time Scale slider current while the window is shown.
+      void Tick ();
+
       // The owning tab's viewport, whose presentation values (ambient light,
       // celestial spread, time scale) the sliders show and adjust. Null while
       // the tab has no context; the sliders then neither read nor write.

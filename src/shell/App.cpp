@@ -230,6 +230,47 @@ void APP::MovementSpeedPosition (int nPosition)
    m_jSettings["movement"]["speed"] = std::clamp (nPosition, kMovementSpeedMin, kMovementSpeedMax);
 }
 
+static void User_Default_Read (const nlohmann::json& jDefault, const char* pszKey, bool& bValue, float& fValue)
+{
+   auto it = jDefault.find (pszKey);
+
+   bValue = (it != jDefault.end ()  &&  it->is_number ());
+
+   if (bValue)
+      fValue = it->get<float> ();
+}
+
+SNEEZE::ENGINE::USER_DEFAULT APP::User_Default () const
+{
+   SNEEZE::ENGINE::USER_DEFAULT Default;
+
+   auto it = m_jSettings.find ("defaults");
+
+   if (it != m_jSettings.end ()  &&  it->is_object ())
+   {
+      User_Default_Read (*it, "ambient",      Default.bAmbient,     Default.fAmbient);
+      User_Default_Read (*it, "spread",       Default.bSpread,      Default.fSpread);
+      User_Default_Read (*it, "timescale",    Default.bTimeScale,   Default.fTimeScale);
+      User_Default_Read (*it, "trail_length", Default.bTrailLength, Default.fTrailLength);
+   }
+
+   return Default;
+}
+
+void APP::User_Default (const SNEEZE::ENGINE::USER_DEFAULT& Default)
+{
+   nlohmann::json jDefault = nlohmann::json::object ();
+
+   if (Default.bAmbient)      jDefault["ambient"]      = Default.fAmbient;
+   if (Default.bSpread)       jDefault["spread"]       = Default.fSpread;
+   if (Default.bTimeScale)    jDefault["timescale"]    = Default.fTimeScale;
+   if (Default.bTrailLength)  jDefault["trail_length"] = Default.fTrailLength;
+
+   m_jSettings["defaults"] = jDefault;
+
+   SaveSettings ();
+}
+
 float APP::MovementScale () const
 {
    // Geometric mapping so equal position steps feel like equal speed changes:

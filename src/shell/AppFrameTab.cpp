@@ -344,6 +344,9 @@ void APPFRAMETAB_NATIVE::ProcessInput ()
 
    if (m_pInspectorRml)
       m_pInspectorRml->ProcessPendingFiles ();
+
+   if (m_pSettingsRml)
+      m_pSettingsRml->Tick ();
 }
 
 void APPFRAMETAB_NATIVE::Show (bool bShow)
