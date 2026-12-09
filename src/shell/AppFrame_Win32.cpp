@@ -296,6 +296,7 @@ public:
       AppendMenuA (m_hPopupMenu, MF_STRING, IDM_DEVELOPER_WINDOW,       "Show Developer Console");
       AppendMenuA (m_hPopupMenu, MF_STRING, IDM_DEVELOPER_GUIDES_ORBIT, "Show Orbit Guides");
       AppendMenuA (m_hPopupMenu, MF_STRING, IDM_DEVELOPER_GUIDES_BODY,  "Show Body Guides");
+      AppendMenuA (m_hPopupMenu, MF_STRING, IDM_DEVELOPER_LABELS_BODY,  "Show Body Labels");
       AppendMenuA (m_hPopupMenu, MF_STRING, IDM_DEVELOPER_MOVEMENT,     "Show Developer Movement");
       AppendMenuA (m_hPopupMenu, MF_SEPARATOR, 0, nullptr);
       AppendMenuA (m_hPopupMenu, MF_STRING, IDM_RELEASE_NOTES, "Release Notes");
@@ -306,6 +307,7 @@ public:
       CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_WINDOW,       jSettings["developer"].value ("console", false) ? MF_CHECKED : MF_UNCHECKED);
       CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_GUIDES_ORBIT, jSettings["developer"]["guides"].value ("orbit", false) ? MF_CHECKED : MF_UNCHECKED);
       CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_GUIDES_BODY,  jSettings["developer"]["guides"].value ("body", false) ? MF_CHECKED : MF_UNCHECKED);
+      CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_LABELS_BODY,  jSettings["developer"]["labels"].value ("body", false) ? MF_CHECKED : MF_UNCHECKED);
       CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_MOVEMENT,     jSettings["developer"].value ("movement", false) ? MF_CHECKED : MF_UNCHECKED);
 
       UpdateLogLevelMenu ();
@@ -930,6 +932,24 @@ public:
       CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_GUIDES_BODY, Config.bGuides_Body ? MF_CHECKED : MF_UNCHECKED);
 
       jSettings["developer"]["guides"]["body"] = Config.bGuides_Body;
+
+      m_pSneeze->SetConfig (Config);
+   }
+
+   void DeveloperLabelsBody ()
+   {
+      SNEEZE::ENGINE::CONFIG Config;
+
+      m_pSneeze->GetConfig (Config);
+
+      nlohmann::json& jSettings = APPNATIVE::GetInstance ()->SettingToJSON ();
+      Config.bLabels_Body = jSettings["developer"]["labels"].value ("body", false);
+
+      Config.bLabels_Body = !Config.bLabels_Body;
+
+      CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_LABELS_BODY, Config.bLabels_Body ? MF_CHECKED : MF_UNCHECKED);
+
+      jSettings["developer"]["labels"]["body"] = Config.bLabels_Body;
 
       m_pSneeze->SetConfig (Config);
    }
@@ -2117,6 +2137,7 @@ LRESULT CALLBACK APPFRAME_NATIVE::WndProc (HWND hWnd, UINT message, WPARAM wPara
             case IDM_DEVELOPER_WINDOW:       pImpl->DeveloperWindow ();                      break;
             case IDM_DEVELOPER_GUIDES_ORBIT: pImpl->DeveloperGuidesOrbit ();                 break;
             case IDM_DEVELOPER_GUIDES_BODY:  pImpl->DeveloperGuidesBody ();                  break;
+            case IDM_DEVELOPER_LABELS_BODY:  pImpl->DeveloperLabelsBody ();                  break;
             case IDM_DEVELOPER_MOVEMENT:     pImpl->DeveloperMovement ();                    break;
             case IDM_CHECK_UPDATE:           pImpl->UpdateCheck ();                          break;
 
