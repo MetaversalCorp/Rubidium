@@ -82,7 +82,7 @@ APP::APP (std::string sHomePath, ILOGGER* pILogger) :
       {
          "developer", {
             { "console",      false },
-            { "lines",        false },
+            { "guides",       { { "orbit", false }, { "body", false } } },
             { "movement",     false }
          }
       },
