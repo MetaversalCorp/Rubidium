@@ -639,9 +639,11 @@ set (RELEASE_NOTES_HEADERS
 
 set (CLI_SOURCES
    cli/MsfCli.cpp
+   cli/MsfConvert.cpp
 )
 set (CLI_HEADERS
    cli/MsfCli.h
+   cli/MsfConvert.h
 )
 
 

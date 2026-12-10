@@ -244,6 +244,7 @@ xcopy /Y /I "$(RubidiumRoot)\pkg\logo.png" "$(OutDir)images\"</Command>
     <ClCompile Include="..\src\rmlui_sdl\RmlUi_SDL_Platform.cpp" />
     <!-- cli -->
     <ClCompile Include="..\src\cli\MsfCli.cpp" />
+    <ClCompile Include="..\src\cli\MsfConvert.cpp" />
   </ItemGroup>
   <!-- ===================================================================== -->
   <!-- Header files                                                           -->
@@ -304,6 +305,7 @@ xcopy /Y /I "$(RubidiumRoot)\pkg\logo.png" "$(OutDir)images\"</Command>
     <ClInclude Include="..\src\rmlui_sdl\RmlUi_SDL_Platform.h" />
     <!-- cli -->
     <ClInclude Include="..\src\cli\MsfCli.h" />
+    <ClInclude Include="..\src\cli\MsfConvert.h" />
   </ItemGroup>
   <!-- ===================================================================== -->
   <!-- Resource files                                                         -->
