@@ -203,7 +203,8 @@ static int DoSign (const char* sPayloadPath, const char* sKeyPath,
 }
 
 // ---------------------------------------------------------------------------
-// Convert mode
+// Convert mode -- SCHEDULED FOR DELETION ON OR AFTER MARCH 31, 2027, with the
+// --convert-msf option below and everything listed at the top of MsfConvert.h.
 // ---------------------------------------------------------------------------
 
 static int DoConvert (const char* sInPath, const char* sOutPath)

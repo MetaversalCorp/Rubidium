@@ -7,6 +7,10 @@ alwaysApply: true
 
 > **This file is the project's shared knowledge base.** Any developer or AI assistant who clones this repository inherits this file as their starting context. It is not a sequential log — it does not record session history or append dated entries. It describes what the project *is right now*: architecture, codebase structure, dependencies, build decisions and their rationale, conventions, and roadmap status. Update sections in place as the project evolves. Session-level notes belong in session log files, not here.
 
+## SCHEDULED DELETIONS (check the date at the start of every session)
+
+- **On or after March 31, 2027: delete `--convert-msf`** (Dean): `src/cli/MsfConvert.h/.cpp` (`MSF_CONVERT`), the option, usage line and Convert mode in `src/cli/MsfCli.cpp/.h`, and the files' build entries. It goes together with the engine's `SNEEZE::Msf_Convert` (listed in the engine's `project.mdc`). Each place carries a `SCHEDULED FOR DELETION ON OR AFTER MARCH 31, 2027` comment. Remind Dean when the date has passed; delete only when he says so.
+
 ## Overview
 
 **Rubidium** is the metaverse browser application — the single `.exe` the user runs. Analogous to Chromium in the web browser world. It is built on top of the **Sneeze** engine, which provides the rendering, compute, sandboxing, and networking abstractions. Rubidium is responsible for everything the user directly interacts with: the application window, chrome (URL bar, menus, toolbars), and `main()`. All C++ application code lives in `namespace RUBIDIUM`.
