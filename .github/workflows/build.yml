@@ -400,28 +400,35 @@ jobs:
           if [ -z "$ANDROID_RUN" ]
           then
             log "Selecting latest Sneeze Build Linux run with android-libs..."
-            ANDROID_RUN=$(find_platform_run build-linux.yml android-libs | tail -n 1)
+            ANDROID_RUN=$(find_platform_run build-linux.yml android-libs | tail -n 1 || true)
           fi
-          if ! [[ "$LINUX_RUN" =~ ^[0-9]+$ ]] || ! [[ "$MACOS_RUN" =~ ^[0-9]+$ ]] || ! [[ "$ANDROID_RUN" =~ ^[0-9]+$ ]]
+          if ! [[ "$LINUX_RUN" =~ ^[0-9]+$ ]] || ! [[ "$MACOS_RUN" =~ ^[0-9]+$ ]]
           then
-            echo "::error::Need Sneeze Build Linux runs with linux-libs and android-libs, and a Build macOS run with macos-libs, on main. iOS stays off."
+            echo "::error::Need a Sneeze Build Linux run with linux-libs and a Build macOS run with macos-libs on main."
             log "::endgroup::"
             exit 1
           fi
           LINUX_SHA=$(run_sha "$LINUX_RUN")
           MACOS_SHA=$(run_sha "$MACOS_RUN")
-          ANDROID_SHA=$(run_sha "$ANDROID_RUN")
           log "linux run ${LINUX_RUN} sha ${LINUX_SHA}"
           log "macos run ${MACOS_RUN} sha ${MACOS_SHA}"
-          log "android run ${ANDROID_RUN} sha ${ANDROID_SHA}"
           echo "run_id=$LINUX_RUN" >> "$GITHUB_OUTPUT"
           echo "linux_run_id=$LINUX_RUN" >> "$GITHUB_OUTPUT"
           echo "macos_run_id=$MACOS_RUN" >> "$GITHUB_OUTPUT"
-          echo "android_run_id=$ANDROID_RUN" >> "$GITHUB_OUTPUT"
           echo "linux_sha=$LINUX_SHA" >> "$GITHUB_OUTPUT"
           echo "macos_sha=$MACOS_SHA" >> "$GITHUB_OUTPUT"
-          echo "android_sha=$ANDROID_SHA" >> "$GITHUB_OUTPUT"
           echo "branch=main" >> "$GITHUB_OUTPUT"
+          if [[ "$ANDROID_RUN" =~ ^[0-9]+$ ]]
+          then
+            ANDROID_SHA=$(run_sha "$ANDROID_RUN")
+            log "android run ${ANDROID_RUN} sha ${ANDROID_SHA}"
+            echo "android_run_id=$ANDROID_RUN" >> "$GITHUB_OUTPUT"
+            echo "android_sha=$ANDROID_SHA" >> "$GITHUB_OUTPUT"
+          else
+            log "No android-libs on main yet. Android and Quest will be skipped."
+            echo "android_run_id=" >> "$GITHUB_OUTPUT"
+            echo "android_sha=" >> "$GITHUB_OUTPUT"
+          fi
           log "::endgroup::"
 
   # ---------------------------------------------------------------------------
