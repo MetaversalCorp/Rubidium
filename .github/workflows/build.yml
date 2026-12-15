@@ -526,7 +526,7 @@ jobs:
   # ---------------------------------------------------------------------------
 
   linux:
-    needs: [find-sneeze, sdl3]
+    needs: find-sneeze
     if: needs.find-sneeze.outputs.run_id != ''
     runs-on: ubuntu-22.04
     env:
@@ -571,10 +571,22 @@ jobs:
           github-token: ${{ secrets.SNEEZE_TOKEN }}
 
       - name: Download SDL3
-        uses: actions/download-artifact@v4
-        with:
-          name: sdl3-linux
-          path: sdl3-install
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 40)
+          do
+            if gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n sdl3-linux -D sdl3-install
+            then
+              exit 0
+            fi
+            echo "waiting for sdl3-linux ($attempt)"
+            rm -rf sdl3-install
+            sleep 15
+          done
+          echo "::error::Timed out waiting for sdl3-linux"
+          exit 1
 
       - name: Arrange Sneeze libs
         run: |
@@ -627,7 +639,7 @@ jobs:
   # ---------------------------------------------------------------------------
 
   macos:
-    needs: [find-sneeze, sdl3]
+    needs: find-sneeze
     if: needs.find-sneeze.outputs.macos_run_id != ''
     runs-on: macos-15
     steps:
@@ -654,10 +666,22 @@ jobs:
           github-token: ${{ secrets.SNEEZE_TOKEN }}
 
       - name: Download SDL3
-        uses: actions/download-artifact@v4
-        with:
-          name: sdl3-macos
-          path: sdl3-install
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 80)
+          do
+            if gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n sdl3-macos -D sdl3-install
+            then
+              exit 0
+            fi
+            echo "waiting for sdl3-macos ($attempt)"
+            rm -rf sdl3-install
+            sleep 30
+          done
+          echo "::error::Timed out waiting for sdl3-macos"
+          exit 1
 
       - name: Arrange Sneeze libs
         run: |
@@ -1066,7 +1090,7 @@ jobs:
   # ---------------------------------------------------------------------------
 
   android:
-    needs: [find-sneeze, sdl3]
+    needs: find-sneeze
     if: needs.find-sneeze.outputs.android_run_id != ''
     runs-on: ubuntu-22.04
     steps:
@@ -1110,10 +1134,22 @@ jobs:
           github-token: ${{ secrets.SNEEZE_TOKEN }}
 
       - name: Download SDL3
-        uses: actions/download-artifact@v4
-        with:
-          name: sdl3-android
-          path: sdl3-install
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 40)
+          do
+            if gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n sdl3-android -D sdl3-install
+            then
+              exit 0
+            fi
+            echo "waiting for sdl3-android ($attempt)"
+            rm -rf sdl3-install
+            sleep 15
+          done
+          echo "::error::Timed out waiting for sdl3-android"
+          exit 1
 
       - name: Download host glslang
         uses: actions/download-artifact@v4
@@ -1198,7 +1234,7 @@ jobs:
   # ---------------------------------------------------------------------------
 
   quest:
-    needs: [find-sneeze, sdl3]
+    needs: find-sneeze
     if: needs.find-sneeze.outputs.android_run_id != ''
     runs-on: ubuntu-22.04
     steps:
@@ -1242,11 +1278,22 @@ jobs:
           github-token: ${{ secrets.SNEEZE_TOKEN }}
 
       - name: Download SDL3
-        # Reuse the android sdl3 artifact — see note in the sdl3: matrix.
-        uses: actions/download-artifact@v4
-        with:
-          name: sdl3-android
-          path: sdl3-install
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 40)
+          do
+            if gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n sdl3-android -D sdl3-install
+            then
+              exit 0
+            fi
+            echo "waiting for sdl3-android ($attempt)"
+            rm -rf sdl3-install
+            sleep 15
+          done
+          echo "::error::Timed out waiting for sdl3-android"
+          exit 1
 
       - name: Download host glslang
         uses: actions/download-artifact@v4
