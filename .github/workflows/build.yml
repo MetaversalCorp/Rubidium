@@ -420,10 +420,10 @@ jobs:
             cmake-args: "-DSDL_STATIC=ON -DSDL_SHARED=OFF"
             system-deps: "libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libwayland-dev libxkbcommon-dev libdrm-dev libgbm-dev libasound2-dev libpulse-dev libibus-1.0-dev ninja-build"
           - platform: macos
-            runs-on: macos-14
+            runs-on: macos-15
             cmake-args: "-DSDL_STATIC=ON -DSDL_SHARED=OFF -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0"
           # - platform: ios
-          #   runs-on: macos-14
+          #   runs-on: macos-15
           #   cmake-args: "-DSDL_STATIC=ON -DSDL_SHARED=OFF -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0"
           # - platform: android
           #   runs-on: ubuntu-22.04
@@ -604,7 +604,7 @@ jobs:
   macos:
     needs: [find-sneeze, sdl3]
     if: needs.find-sneeze.outputs.macos_run_id != ''
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
 
@@ -919,7 +919,7 @@ jobs:
       # binary reaches Sneeze paths init before we kill it. Renderer init
       # depends on GPU availability on the runner and is not required to
       # pass — the marker below is the last log line before halogen /
-      # Filament Metal kicks in, which can panic on the macos-14 runner's
+      # Filament Metal kicks in, which can panic on the macos-15 runner's
       # Apple Paravirtual GPU.
       - name: Smoke test Rubidium.app
         continue-on-error: true
@@ -961,7 +961,7 @@ jobs:
   ios:
     if: false
     needs: [find-sneeze, sdl3]
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
 
