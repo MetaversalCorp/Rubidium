@@ -68,6 +68,10 @@ jobs:
     outputs:
       run_id: ${{ steps.find.outputs.run_id }}
       branch: ${{ steps.find.outputs.branch }}
+      linux_run_id: ${{ steps.find.outputs.linux_run_id }}
+      macos_run_id: ${{ steps.find.outputs.macos_run_id }}
+      linux_sha: ${{ steps.find.outputs.linux_sha }}
+      macos_sha: ${{ steps.find.outputs.macos_sha }}
     steps:
       - name: Find latest Sneeze run with artifacts
         id: find
@@ -324,36 +328,82 @@ jobs:
             return 0
           }
 
-          MANUAL_RUN_ID="${{ github.event.inputs.sneeze_run_id }}"
-          RUN_ID=""
-          # Both repos auto-build main on every update — always take the newest
-          # successful Sneeze CI artifact set from main, not a feature branch.
-          SNEEZE_BRANCH="main"
+          # Sneeze publishes Linux and macOS from separate workflows. One run
+          # does not contain both linux-libs and macos-libs.
+          has_artifact() {
+            local rid="$1"
+            local want="$2"
+            local names
+            names=$(gh api "repos/${{ env.SNEEZE_REPO }}/actions/runs/${rid}/artifacts?per_page=100" --jq '.artifacts[].name' 2>/dev/null || true)
+            echo "$names" | grep -qx "$want"
+          }
 
+          find_platform_run() {
+            local workflow="$1"
+            local artifact="$2"
+            local body rid
+            body=$(gh api "repos/${{ env.SNEEZE_REPO }}/actions/workflows/${workflow}/runs?branch=main&status=success&per_page=8&exclude_pull_requests=true")
+            while IFS= read -r rid
+            do
+              if [ -z "$rid" ] || [ "$rid" = "null" ]
+              then
+                continue
+              fi
+              log "  ${workflow} run ${rid}: checking ${artifact}"
+              if has_artifact "$rid" "$artifact"
+              then
+                printf '%s\n' "$rid"
+                return 0
+              fi
+            done < <(echo "$body" | jq -r '.workflow_runs[] | select(.event != "pull_request") | .id')
+            return 1
+          }
+
+          run_sha() {
+            gh api "repos/${{ env.SNEEZE_REPO }}/actions/runs/$1" --jq .head_sha
+          }
+
+          LINUX_RUN=""
+          MACOS_RUN=""
+          MANUAL_RUN_ID="${{ github.event.inputs.sneeze_run_id }}"
           if [ -n "$MANUAL_RUN_ID" ]
           then
-            log "Using workflow_dispatch sneeze_run_id=${MANUAL_RUN_ID}"
-            validate_run_id "$MANUAL_RUN_ID"
-            RUN_ID="$MANUAL_RUN_ID"
-          else
-            RUN_ID=""
-            log "Selecting latest qualifying Sneeze CI run on main..."
-            if find_run "main" > /tmp/sneeze_run_id.txt
+            log "workflow_dispatch sneeze_run_id=${MANUAL_RUN_ID}"
+            if has_artifact "$MANUAL_RUN_ID" linux-libs
             then
-              RUN_ID=$(tr -d '\r\n' < /tmp/sneeze_run_id.txt)
+              LINUX_RUN="$MANUAL_RUN_ID"
             fi
-            rm -f /tmp/sneeze_run_id.txt
-            if ! [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+            if has_artifact "$MANUAL_RUN_ID" macos-libs
             then
-              echo "::error::No qualifying Sneeze CI run on main. Re-run Sneeze Build on main, or set workflow_dispatch sneeze_run_id to a specific run. See find-sneeze log above."
-              log "::endgroup::"
-              exit 1
+              MACOS_RUN="$MANUAL_RUN_ID"
             fi
-            log "Selected Sneeze run_id=${RUN_ID} (latest artifacts on main)"
           fi
-
-          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
-          echo "branch=$SNEEZE_BRANCH" >> "$GITHUB_OUTPUT"
+          if [ -z "$LINUX_RUN" ]
+          then
+            log "Selecting latest Sneeze Build Linux run with linux-libs..."
+            LINUX_RUN=$(find_platform_run build-linux.yml linux-libs | tail -n 1)
+          fi
+          if [ -z "$MACOS_RUN" ]
+          then
+            log "Selecting latest Sneeze Build macOS run with macos-libs..."
+            MACOS_RUN=$(find_platform_run build-macos.yml macos-libs | tail -n 1)
+          fi
+          if ! [[ "$LINUX_RUN" =~ ^[0-9]+$ ]] || ! [[ "$MACOS_RUN" =~ ^[0-9]+$ ]]
+          then
+            echo "::error::Need a successful Sneeze Build Linux run with linux-libs and a Build macOS run with macos-libs on main. iOS, Android, and Quest stay off until Sneeze publishes those bundles."
+            log "::endgroup::"
+            exit 1
+          fi
+          LINUX_SHA=$(run_sha "$LINUX_RUN")
+          MACOS_SHA=$(run_sha "$MACOS_RUN")
+          log "linux run ${LINUX_RUN} sha ${LINUX_SHA}"
+          log "macos run ${MACOS_RUN} sha ${MACOS_SHA}"
+          echo "run_id=$LINUX_RUN" >> "$GITHUB_OUTPUT"
+          echo "linux_run_id=$LINUX_RUN" >> "$GITHUB_OUTPUT"
+          echo "macos_run_id=$MACOS_RUN" >> "$GITHUB_OUTPUT"
+          echo "linux_sha=$LINUX_SHA" >> "$GITHUB_OUTPUT"
+          echo "macos_sha=$MACOS_SHA" >> "$GITHUB_OUTPUT"
+          echo "branch=main" >> "$GITHUB_OUTPUT"
           log "::endgroup::"
 
   # ---------------------------------------------------------------------------
@@ -482,7 +532,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: ${{ env.SNEEZE_REPO }}
-          ref: ${{ needs.find-sneeze.outputs.branch }}
+          ref: ${{ needs.find-sneeze.outputs.linux_sha }}
           path: Sneeze
           token: ${{ secrets.SNEEZE_TOKEN }}
 
@@ -490,7 +540,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           repository: ${{ env.SNEEZE_REPO }}
-          run-id: ${{ needs.find-sneeze.outputs.run_id }}
+          run-id: ${{ needs.find-sneeze.outputs.linux_run_id }}
           name: linux-libs
           path: sneeze-libs
           github-token: ${{ secrets.SNEEZE_TOKEN }}
@@ -553,7 +603,7 @@ jobs:
 
   macos:
     needs: [find-sneeze, sdl3]
-    if: needs.find-sneeze.outputs.run_id != ''
+    if: needs.find-sneeze.outputs.macos_run_id != ''
     runs-on: macos-14
     steps:
       - uses: actions/checkout@v4
@@ -562,7 +612,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: ${{ env.SNEEZE_REPO }}
-          ref: ${{ needs.find-sneeze.outputs.branch }}
+          ref: ${{ needs.find-sneeze.outputs.macos_sha }}
           path: Sneeze
           token: ${{ secrets.SNEEZE_TOKEN }}
 
@@ -573,7 +623,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           repository: ${{ env.SNEEZE_REPO }}
-          run-id: ${{ needs.find-sneeze.outputs.run_id }}
+          run-id: ${{ needs.find-sneeze.outputs.macos_run_id }}
           name: macos-libs
           path: sneeze-libs
           github-token: ${{ secrets.SNEEZE_TOKEN }}

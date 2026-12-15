@@ -21,14 +21,16 @@ them for production manual runs.
 ## Flow
 
 ```
-find-sneeze  -> discover the latest successful Sneeze CI run on main
+find-sneeze  -> latest Sneeze Build Linux run with linux-libs
+                latest Sneeze Build macOS run with macos-libs
    ↓
-linux/macos/ios/android/quest  -> checkout Sneeze repo + download matching
-                                  <platform>-* artifacts, build Rubidium,
-                                  upload app artifact
+linux / macos -> checkout that run's Sneeze SHA, download that bundle,
+                 build Rubidium, upload the app artifact
 ```
 
-All platform jobs run in parallel after `find-sneeze`.
+Linux and macOS run in parallel after `find-sneeze`. iOS, Android, and Quest
+stay disabled: Sneeze GitHub Actions publishes `linux-libs` and `macos-libs`
+only.
 
 ## Cross-repo artifact download
 
