@@ -66,6 +66,11 @@
 #   SKIP_PROMOTE     - Set to '1' to register but not promote to stable
 #   SKIP_UPLOAD      - Set to '1' to force-skip CDN upload even with -Deploy
 #   SKIP_SNEEZE_SYNC - Set to '1' to skip git pull on ../Sneeze (local / already synced)
+#   SKIP_SNEEZE_BUILD - Set to '1' to skip the Sneeze -All rebuild and use the
+#                         existing sibling ../Sneeze directory. Requires
+#                         Sneeze.lib from the separate Sneeze Jenkins job.
+#                         scripts\jenkins-sneeze-rubidium.bat sets this.
+#                         This script does not clone Sneeze.
 #
 # Jenkins SSH (sibling ../Sneeze fetch):
 #   SCM Credentials do not apply to git fetch in this script. Bind the same
@@ -427,18 +432,35 @@ function Clear-SneezeStaleRmlUiStamp {
    }
 }
 
-Write-Host ''
-Write-Host '============================================================'
-Write-Host '  Build Sneeze (origin/main, stamp-cached)'
-Write-Host '============================================================'
-if ($script:SneezeHead) {
-   Write-Host "  Sneeze commit = $(git -C $SneezeDir rev-parse --short $script:SneezeHead)"
+if ($env:SKIP_SNEEZE_BUILD -eq '1') {
+   Write-Host ''
+   Write-Host '============================================================'
+   Write-Host '  Use Sneeze (already built)'
+   Write-Host '============================================================'
+   $SneezeLib = Join-Path $SneezeDir "builds\$Platform\install\$ConfigLower\lib\Sneeze.lib"
+   Write-Host "  Lib = $SneezeLib"
+   if (-not (Test-Path -LiteralPath $SneezeLib)) {
+      Write-Error @"
+Sneeze.lib is missing at $SneezeLib.
+The Sneeze Jenkins job builds that directory. This job does not clone or build Sneeze.
+"@
+      exit 1
+   }
 }
-Clear-SneezeStaleRmlUiStamp -SneezeRoot $SneezeDir -BuildConfig $Config
-& "$SneezeDir\scripts\build-windows.ps1" -All -Config $Config -Sync
-if ($LASTEXITCODE -ne 0) {
-   Write-Error "Sneeze build failed at $SneezeDir - fix Sneeze main before building Rubidium."
-   exit 1
+else {
+   Write-Host ''
+   Write-Host '============================================================'
+   Write-Host '  Build Sneeze (origin/main, stamp-cached)'
+   Write-Host '============================================================'
+   if ($script:SneezeHead) {
+      Write-Host "  Sneeze commit = $(git -C $SneezeDir rev-parse --short $script:SneezeHead)"
+   }
+   Clear-SneezeStaleRmlUiStamp -SneezeRoot $SneezeDir -BuildConfig $Config
+   & "$SneezeDir\scripts\build-windows.ps1" -All -Config $Config -Sync
+   if ($LASTEXITCODE -ne 0) {
+      Write-Error "Sneeze build failed at $SneezeDir - fix Sneeze main before building Rubidium."
+      exit 1
+   }
 }
 
 Push-Location $RubidiumDir

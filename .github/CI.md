@@ -80,10 +80,23 @@ Rubidium always consumes the **latest successful Sneeze CI output on `main`**
 auto-build on `main` updates; re-run Sneeze **Build** on `main` if Rubidium
 fails with missing artifacts or API header checks.
 
-**Jenkins (Windows):** `ci-windows.ps1` resets `../Sneeze` to `origin/main`,
-rebuilds Sneeze (`build-windows.ps1 -All -Sync`), then builds Rubidium. Bind
-the SCM SSH credential as `SNEEZE_CI_SSH_KEY` (+ `SNEEZE_CI_SSH_PASSPHRASE`)
-so the sibling Sneeze `git fetch` works (same as the Sneeze Jenkins job).
+**Jenkins (Windows), Rubidium job:** Git checks Rubidium out into
+`%WORKSPACE%\Rubidium`. One build step:
+
+```bat
+call "%WORKSPACE%\Rubidium\scripts\jenkins-sneeze-rubidium.bat"
+```
+
+Sneeze is a separate Jenkins job. This step does not clone, fetch, or build
+it. `ci-windows.ps1` uses the sibling directory `../Sneeze` (not Gezundheit)
+and requires `Sneeze.lib` from that job. The bat sets `SKIP_SNEEZE_SYNC=1` and
+`SKIP_SNEEZE_BUILD=1`. Extra args after the `call` are passed to
+`ci-windows.ps1` (for example `-Deploy`).
+
+**Jenkins (Windows), `ci-windows.ps1` alone:** still resets `../Sneeze` to
+`origin/main`, rebuilds Sneeze (`build-windows.ps1 -All -Sync`), then builds
+Rubidium. Same SSH binding. Use this only when the job does not run
+`jenkins-sneeze-rubidium.bat` first.
 `-Sync` moves persistent `deps/repos/*` clones to each recipe's pinned tag when
 Sneeze bumps a dep (e.g. Halogen `v1.1.8`) without wiping the whole workspace.
 There is no separate Windows Sneeze artifact download - the sibling checkout

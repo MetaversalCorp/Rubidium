@@ -196,7 +196,8 @@ Rubidium/
 │   ├── build-linux.sh     Linux entry point
 │   ├── build-macos.sh     macOS entry point
 │   ├── build-windows.ps1  Windows entry point
-│   └── ci-windows.ps1     Jenkins CI entry point (clones Sneeze, builds everything)
+│   ├── ci-windows.ps1     Jenkins CI entry (builds Rubidium; also builds Sneeze unless SKIP_SNEEZE_BUILD=1)
+│   └── jenkins-sneeze-rubidium.bat  Jenkins step: build Rubidium against the existing sibling Sneeze directory (does not clone or build Sneeze)
 ├── android/               Android build assets
 ├── ios/                   iOS build assets
 ├── macos/                 macOS build assets
@@ -413,11 +414,15 @@ Rubidium uses a split CI strategy:
 
 **Why Jenkins for Windows?** Sneeze CI currently has no Windows build job. The GitHub Actions approach used by other platforms (download pre-built Sneeze libs as artifacts) doesn't work for Windows. A dedicated Jenkins server with persistent workspace lets Sneeze's 15-dep build (~60 min first time) stay stamp-cached across runs — subsequent builds only rebuild changed deps and recompile Rubidium.
 
-**Jenkins setup:** Freestyle job with GitHub plugin for SCM polling. Single build step:
+**Jenkins setup:** Freestyle job. Git SCM checks Rubidium out into a subdirectory `Rubidium` under the workspace. Bind `SNEEZE_CI_SSH_KEY` and `SNEEZE_CI_SSH_PASSPHRASE`. Single build step:
+
 ```
-powershell -ExecutionPolicy Bypass -File scripts\ci-windows.ps1
+call "%WORKSPACE%\Rubidium\scripts\jenkins-sneeze-rubidium.bat"
 ```
-The `ci-windows.ps1` script clones/updates Sneeze, builds everything via the existing `build-windows.ps1` scripts, and generates the NSIS installer.
+
+The engine is the existing sibling directory `../Sneeze` (the separate Sneeze Jenkins job's tree, `MetaversalCorp/Sneeze`), not Gezundheit and not a checkout this job clones. The bat sets `SKIP_SNEEZE_SYNC=1` and `SKIP_SNEEZE_BUILD=1`, then runs `ci-windows.ps1`. Rubidium fails if that directory has no `Sneeze.lib`. The Sneeze job is what updates and builds that tree.
+
+Calling `ci-windows.ps1` directly (no bat) still fetches `../Sneeze` and runs `build-windows.ps1 -All -Sync` before Rubidium. `jenkins-server3.bat` and `jenkins-build-only.bat` use that direct path.
 
 **Jenkins prerequisites:** Visual Studio 2022, CMake 3.24+, Git, Rust/Cargo, Python 3, Go, NASM, NSIS. The agent must run in a "Developer PowerShell for VS 2022" environment. Environment variable `SNEEZE_REPO_URL` must point to the Sneeze Git clone URL.
 
