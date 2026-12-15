@@ -100,7 +100,7 @@ param (
    [ValidateSet ('Debug', 'Release')]
    [string] $Config = 'Release',
 
-   [string] $CdnRoot = '\\prod-web0.mv.local\inetpub\cdn.rp1.com\rubidium',
+   [string] $CdnRoot = '\\prod-web0\inetpub\cdn.rp1.com\rubidium',
    [string] $ManifestCdnUrl,
 
    [switch] $CommitManifest,

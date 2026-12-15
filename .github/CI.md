@@ -123,9 +123,10 @@ build step (includes `-Deploy`), or call `ci-windows.ps1` with `-Deploy`,
 `-CdnRoot`, `-ManifestCdnUrl`, and `-Config Release`. Do **not** pass
 `-DefaultHome` (deprecated, ignored).
 
-**Prod-Rubidium** (production): pass `-Deploy` plus production `-CdnRoot` /
-`-ManifestCdnUrl` as needed. Without `-Deploy`, CDN upload is skipped (build
-+ package only - same as GitHub Build with Deploy unchecked).
+**Prod-Rubidium** (production): `jenkins-sneeze-rubidium.bat` passes `-Deploy`
+and `-CdnRoot \\prod-web0\inetpub\cdn.rp1.com\rubidium`. `ci-windows.ps1`
+uses that same path when `-CdnRoot` is omitted. Manifest URL stays the CMake
+default (`https://cdn.rp1.com/rubidium/`) unless `-ManifestCdnUrl` is passed.
 
 ### Jenkins - Windows code signing (Azure Artifact Signing)
 
