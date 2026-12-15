@@ -70,8 +70,10 @@ jobs:
       branch: ${{ steps.find.outputs.branch }}
       linux_run_id: ${{ steps.find.outputs.linux_run_id }}
       macos_run_id: ${{ steps.find.outputs.macos_run_id }}
+      android_run_id: ${{ steps.find.outputs.android_run_id }}
       linux_sha: ${{ steps.find.outputs.linux_sha }}
       macos_sha: ${{ steps.find.outputs.macos_sha }}
+      android_sha: ${{ steps.find.outputs.android_sha }}
     steps:
       - name: Find latest Sneeze run with artifacts
         id: find
@@ -328,8 +330,10 @@ jobs:
             return 0
           }
 
-          # Sneeze publishes Linux and macOS from separate workflows. One run
-          # does not contain both linux-libs and macos-libs.
+          # Sneeze publishes Linux and macOS from separate workflows. Android
+          # libs are produced by the Android job on Build Linux, so linux-libs
+          # and android-libs can be different runs until a new Linux build
+          # finishes. One run does not contain macos-libs.
           has_artifact() {
             local rid="$1"
             local want="$2"
@@ -365,6 +369,7 @@ jobs:
 
           LINUX_RUN=""
           MACOS_RUN=""
+          ANDROID_RUN=""
           MANUAL_RUN_ID="${{ github.event.inputs.sneeze_run_id }}"
           if [ -n "$MANUAL_RUN_ID" ]
           then
@@ -377,6 +382,10 @@ jobs:
             then
               MACOS_RUN="$MANUAL_RUN_ID"
             fi
+            if has_artifact "$MANUAL_RUN_ID" android-libs
+            then
+              ANDROID_RUN="$MANUAL_RUN_ID"
+            fi
           fi
           if [ -z "$LINUX_RUN" ]
           then
@@ -388,21 +397,30 @@ jobs:
             log "Selecting latest Sneeze Build macOS run with macos-libs..."
             MACOS_RUN=$(find_platform_run build-macos.yml macos-libs | tail -n 1)
           fi
-          if ! [[ "$LINUX_RUN" =~ ^[0-9]+$ ]] || ! [[ "$MACOS_RUN" =~ ^[0-9]+$ ]]
+          if [ -z "$ANDROID_RUN" ]
           then
-            echo "::error::Need a successful Sneeze Build Linux run with linux-libs and a Build macOS run with macos-libs on main. iOS, Android, and Quest stay off until Sneeze publishes those bundles."
+            log "Selecting latest Sneeze Build Linux run with android-libs..."
+            ANDROID_RUN=$(find_platform_run build-linux.yml android-libs | tail -n 1)
+          fi
+          if ! [[ "$LINUX_RUN" =~ ^[0-9]+$ ]] || ! [[ "$MACOS_RUN" =~ ^[0-9]+$ ]] || ! [[ "$ANDROID_RUN" =~ ^[0-9]+$ ]]
+          then
+            echo "::error::Need Sneeze Build Linux runs with linux-libs and android-libs, and a Build macOS run with macos-libs, on main. iOS stays off."
             log "::endgroup::"
             exit 1
           fi
           LINUX_SHA=$(run_sha "$LINUX_RUN")
           MACOS_SHA=$(run_sha "$MACOS_RUN")
+          ANDROID_SHA=$(run_sha "$ANDROID_RUN")
           log "linux run ${LINUX_RUN} sha ${LINUX_SHA}"
           log "macos run ${MACOS_RUN} sha ${MACOS_SHA}"
+          log "android run ${ANDROID_RUN} sha ${ANDROID_SHA}"
           echo "run_id=$LINUX_RUN" >> "$GITHUB_OUTPUT"
           echo "linux_run_id=$LINUX_RUN" >> "$GITHUB_OUTPUT"
           echo "macos_run_id=$MACOS_RUN" >> "$GITHUB_OUTPUT"
+          echo "android_run_id=$ANDROID_RUN" >> "$GITHUB_OUTPUT"
           echo "linux_sha=$LINUX_SHA" >> "$GITHUB_OUTPUT"
           echo "macos_sha=$MACOS_SHA" >> "$GITHUB_OUTPUT"
+          echo "android_sha=$ANDROID_SHA" >> "$GITHUB_OUTPUT"
           echo "branch=main" >> "$GITHUB_OUTPUT"
           log "::endgroup::"
 
@@ -425,12 +443,12 @@ jobs:
           # - platform: ios
           #   runs-on: macos-15
           #   cmake-args: "-DSDL_STATIC=ON -DSDL_SHARED=OFF -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0"
-          # - platform: android
-          #   runs-on: ubuntu-22.04
-          #   cmake-args: "-DSDL_STATIC=OFF -DSDL_SHARED=ON -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26"
-          #   setup-ndk: true
-          #   system-deps: "ninja-build"
-          # Quest reuses the android sdl3 artifact — disabled with android for now.
+          - platform: android
+            runs-on: ubuntu-22.04
+            cmake-args: "-DSDL_STATIC=OFF -DSDL_SHARED=ON -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26"
+            setup-ndk: true
+            system-deps: "ninja-build"
+          # Quest reuses the android sdl3 artifact.
     runs-on: ${{ matrix.runs-on }}
     env:
       SDL3_TAG: release-3.2.12
@@ -1041,8 +1059,8 @@ jobs:
   # ---------------------------------------------------------------------------
 
   android:
-    if: false
     needs: [find-sneeze, sdl3]
+    if: needs.find-sneeze.outputs.android_run_id != ''
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -1071,7 +1089,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: ${{ env.SNEEZE_REPO }}
-          ref: ${{ needs.find-sneeze.outputs.branch }}
+          ref: ${{ needs.find-sneeze.outputs.android_sha }}
           path: Sneeze
           token: ${{ secrets.SNEEZE_TOKEN }}
 
@@ -1079,7 +1097,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           repository: ${{ env.SNEEZE_REPO }}
-          run-id: ${{ needs.find-sneeze.outputs.run_id }}
+          run-id: ${{ needs.find-sneeze.outputs.android_run_id }}
           name: android-libs
           path: sneeze-libs
           github-token: ${{ secrets.SNEEZE_TOKEN }}
@@ -1094,7 +1112,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           repository: ${{ env.SNEEZE_REPO }}
-          run-id: ${{ needs.find-sneeze.outputs.run_id }}
+          run-id: ${{ needs.find-sneeze.outputs.linux_run_id }}
           name: linux-glslang
           path: host-glslang
           github-token: ${{ secrets.SNEEZE_TOKEN }}
@@ -1173,8 +1191,8 @@ jobs:
   # ---------------------------------------------------------------------------
 
   quest:
-    if: false
     needs: [find-sneeze, sdl3]
+    if: needs.find-sneeze.outputs.android_run_id != ''
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -1203,7 +1221,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: ${{ env.SNEEZE_REPO }}
-          ref: ${{ needs.find-sneeze.outputs.branch }}
+          ref: ${{ needs.find-sneeze.outputs.android_sha }}
           path: Sneeze
           token: ${{ secrets.SNEEZE_TOKEN }}
 
@@ -1211,7 +1229,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           repository: ${{ env.SNEEZE_REPO }}
-          run-id: ${{ needs.find-sneeze.outputs.run_id }}
+          run-id: ${{ needs.find-sneeze.outputs.android_run_id }}
           name: android-libs
           path: sneeze-libs
           github-token: ${{ secrets.SNEEZE_TOKEN }}
@@ -1227,7 +1245,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           repository: ${{ env.SNEEZE_REPO }}
-          run-id: ${{ needs.find-sneeze.outputs.run_id }}
+          run-id: ${{ needs.find-sneeze.outputs.linux_run_id }}
           name: linux-glslang
           path: host-glslang
           github-token: ${{ secrets.SNEEZE_TOKEN }}
@@ -1302,7 +1320,6 @@ jobs:
   # ---------------------------------------------------------------------------
 
   apk-android:
-    if: false
     needs: android
     runs-on: ubuntu-22.04
     env:
@@ -1405,7 +1422,6 @@ jobs:
           retention-days: 7
 
   apk-quest:
-    if: false
     needs: quest
     runs-on: ubuntu-22.04
     env:

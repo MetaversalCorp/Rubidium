@@ -22,15 +22,18 @@ them for production manual runs.
 
 ```
 find-sneeze  -> latest Sneeze Build Linux run with linux-libs
+                latest Sneeze Build Linux run with android-libs
                 latest Sneeze Build macOS run with macos-libs
    ↓
-linux / macos -> checkout that run's Sneeze SHA, download that bundle,
-                 build Rubidium, upload the app artifact
+linux / macos / android / quest
+             -> checkout that run's Sneeze SHA, download that bundle,
+                build Rubidium, upload the app artifact
 ```
 
-Linux and macOS run in parallel after `find-sneeze`. iOS, Android, and Quest
-stay disabled: Sneeze GitHub Actions publishes `linux-libs` and `macos-libs`
-only.
+Linux, macOS, Android, and Quest run in parallel after `find-sneeze`.
+Android and Quest both use `android-libs` from Sneeze Build Linux (the
+Android job on that workflow) plus host `linux-glslang` from the Linux run.
+Quest reuses the `sdl3-android` artifact. iOS stays disabled.
 
 ## Cross-repo artifact download
 
