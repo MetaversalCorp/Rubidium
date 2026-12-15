@@ -88,10 +88,11 @@ call "%WORKSPACE%\Rubidium\scripts\jenkins-sneeze-rubidium.bat"
 ```
 
 Sneeze is a separate Jenkins job. This step does not clone, fetch, or build
-it. `ci-windows.ps1` uses the sibling directory `../Sneeze` (not Gezundheit)
-and requires `Sneeze.lib` from that job. The bat sets `SKIP_SNEEZE_SYNC=1` and
-`SKIP_SNEEZE_BUILD=1`. Extra args after the `call` are passed to
-`ci-windows.ps1` (for example `-Deploy`).
+it, and it does not use `SNEEZE_CI_SSH_KEY`. `SNEEZE_DIR` is
+`%WORKSPACE%\Sneeze` (on the agent, `C:\j\ga\Sneeze`), the same workspace root
+as Rubidium, Artemis, and Gezundheit. The bat sets `SKIP_SNEEZE_SYNC=1` and
+`SKIP_SNEEZE_BUILD=1` and requires `Sneeze.lib` in that tree. Extra args after
+the `call` are passed to `ci-windows.ps1` (for example `-Deploy`).
 
 **Jenkins (Windows), `ci-windows.ps1` alone:** still resets `../Sneeze` to
 `origin/main`, rebuilds Sneeze (`build-windows.ps1 -All -Sync`), then builds

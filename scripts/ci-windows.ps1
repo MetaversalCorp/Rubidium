@@ -218,13 +218,26 @@ In the Jenkins binding, set Passphrase Variable to SNEEZE_CI_SSH_PASSPHRASE.
    }
 }
 
-Enable-CiSshAuth
+# This Jenkins step uses the Sneeze job's existing tree. It does not fetch
+# Sneeze, so the Sneeze deploy key is unused even if the job still binds it.
+if ($env:SKIP_SNEEZE_SYNC -eq '1') {
+   Write-Host '  Sneeze git sync skipped - SNEEZE_CI_SSH_KEY is not used'
+   Write-Host ''
+}
+else {
+   Enable-CiSshAuth
+}
 
 $ScriptDir    = Split-Path -Parent $MyInvocation.MyCommand.Path
 $RubidiumDir   = Resolve-Path (Join-Path $ScriptDir '..')
 . (Join-Path $RubidiumDir 'branding\Read-Product.ps1')
 $Product = Get-ProductIdentity $RubidiumDir
-$SneezeDir    = Join-Path (Split-Path -Parent $RubidiumDir) 'Sneeze'
+if (-not [string]::IsNullOrWhiteSpace($env:SNEEZE_DIR)) {
+   $SneezeDir = $env:SNEEZE_DIR
+}
+else {
+   $SneezeDir = Join-Path (Split-Path -Parent $RubidiumDir) 'Sneeze'
+}
 $Platform     = 'windows-x64'
 $ConfigLower  = $Config.ToLower()
 
@@ -237,7 +250,7 @@ $script:SignMetadataEffective = $SignMetadata
 $SneezeLibs   = Join-Path $SneezeDir "deps\builds\$Platform\$ConfigLower\libs"
 
 if (-not (Test-Path (Join-Path $SneezeDir '.git'))) {
-   Write-Error "Sneeze not found at $SneezeDir - clone and build it as a sibling directory first."
+   Write-Error "Sneeze not found at $SneezeDir. This job does not clone Sneeze. Set SNEEZE_DIR to the Sneeze Jenkins job directory."
    exit 1
 }
 

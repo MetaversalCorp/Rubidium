@@ -414,13 +414,13 @@ Rubidium uses a split CI strategy:
 
 **Why Jenkins for Windows?** Sneeze CI currently has no Windows build job. The GitHub Actions approach used by other platforms (download pre-built Sneeze libs as artifacts) doesn't work for Windows. A dedicated Jenkins server with persistent workspace lets Sneeze's 15-dep build (~60 min first time) stay stamp-cached across runs — subsequent builds only rebuild changed deps and recompile Rubidium.
 
-**Jenkins setup:** Freestyle job. Git SCM checks Rubidium out into a subdirectory `Rubidium` under the workspace. Bind `SNEEZE_CI_SSH_KEY` and `SNEEZE_CI_SSH_PASSPHRASE`. Single build step:
+**Jenkins setup:** Freestyle job. Workspace `C:\j\ga`. Git SCM checks Rubidium out into `%WORKSPACE%\Rubidium`. This step does not bind `SNEEZE_CI_SSH_KEY`. Single build step:
 
 ```
 call "%WORKSPACE%\Rubidium\scripts\jenkins-sneeze-rubidium.bat"
 ```
 
-The engine is the existing sibling directory `../Sneeze` (the separate Sneeze Jenkins job's tree, `MetaversalCorp/Sneeze`), not Gezundheit and not a checkout this job clones. The bat sets `SKIP_SNEEZE_SYNC=1` and `SKIP_SNEEZE_BUILD=1`, then runs `ci-windows.ps1`. Rubidium fails if that directory has no `Sneeze.lib`. The Sneeze job is what updates and builds that tree.
+The engine directory is `%WORKSPACE%\Sneeze` (`C:\j\ga\Sneeze` on the agent), next to Rubidium, Artemis, and Gezundheit. The Sneeze Jenkins job is moved to that directory; this step does not clone or build it and does not use `SNEEZE_CI_SSH_KEY`. The bat sets `SNEEZE_DIR` to `%WORKSPACE%\Sneeze`, `SKIP_SNEEZE_SYNC=1`, and `SKIP_SNEEZE_BUILD=1`, then runs `ci-windows.ps1`. Rubidium fails if that directory has no `Sneeze.lib`. The Sneeze job is what updates and builds that tree.
 
 Calling `ci-windows.ps1` directly (no bat) still fetches `../Sneeze` and runs `build-windows.ps1 -All -Sync` before Rubidium. `jenkins-server3.bat` and `jenkins-build-only.bat` use that direct path.
 
