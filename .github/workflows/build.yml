@@ -1207,7 +1207,13 @@ jobs:
           mkdir -p build/runtime-libs
           cp build/install/release/bin/libRubidium.so build/runtime-libs/libmain.so
           cp sdl3-install/lib/libSDL3.so build/runtime-libs/
-          cp Sneeze/libs-android/Wasmtime/install/lib/libwasmtime.so build/runtime-libs/
+          # Android Wasmtime installs as libwasmtime.a and is linked into
+          # libRubidium.so. Package a shared lib only when one was produced.
+          if [ -f Sneeze/libs-android/Wasmtime/install/lib/libwasmtime.so ]; then
+            cp Sneeze/libs-android/Wasmtime/install/lib/libwasmtime.so build/runtime-libs/
+          else
+            echo "Wasmtime is static; not packaging libwasmtime.so"
+          fi
           # libanari.so is the ANARI core; libanari_library_halogen.so dlopens
           # it at runtime. Without it the APK installs but the activity dies at
           # startup with: dlopen failed: library "libanari.so" not found.
@@ -1353,7 +1359,13 @@ jobs:
           mkdir -p build/runtime-libs
           cp build/install/release/bin/libRubidium.so build/runtime-libs/libmain.so
           cp sdl3-install/lib/libSDL3.so build/runtime-libs/
-          cp Sneeze/libs-android/Wasmtime/install/lib/libwasmtime.so build/runtime-libs/
+          # Android Wasmtime installs as libwasmtime.a and is linked into
+          # libRubidium.so. Package a shared lib only when one was produced.
+          if [ -f Sneeze/libs-android/Wasmtime/install/lib/libwasmtime.so ]; then
+            cp Sneeze/libs-android/Wasmtime/install/lib/libwasmtime.so build/runtime-libs/
+          else
+            echo "Wasmtime is static; not packaging libwasmtime.so"
+          fi
           cp Sneeze/libs-android/ANARI-SDK/install/lib/libanari.so build/runtime-libs/
           cp Sneeze/libs-android/Halogen/install/lib/libanari_library_halogen.so build/runtime-libs/
           LIBCXX_SO=$(find "$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt" \
