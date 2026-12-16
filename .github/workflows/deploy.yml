@@ -293,10 +293,10 @@ jobs:
           then
             DEPLOY_PATH="$URL_PATH"
           fi
-          if [ -z "$DEPLOY_PATH" ] || [ "$DEPLOY_PATH" = "/" ]
+          if [ -z "$DEPLOY_PATH" ] || [ "$DEPLOY_PATH" = "/" ] || [ "$DEPLOY_PATH" = "." ]
           then
-            echo "DEPLOY_PATH empty or '/' — using '.' (SFTP login root)."
-            DEPLOY_PATH="."
+            echo "DEPLOY_PATH empty — using /inetpub/cdn.rp1.com/rubidium."
+            DEPLOY_PATH="/inetpub/cdn.rp1.com/rubidium"
           fi
           echo "Remote path: ${DEPLOY_PATH}"
 
@@ -306,6 +306,9 @@ jobs:
           printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
           ssh-keyscan -p "$PORT" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+
+          ssh -p "$PORT" -i ~/.ssh/deploy_key -o StrictHostKeyChecking=accept-new \
+            "${DEPLOY_USER}@${DEPLOY_HOST}" "mkdir -p '${DEPLOY_PATH}/download' '${DEPLOY_PATH}/releases'"
 
           scp -P "$PORT" -i ~/.ssh/deploy_key -o StrictHostKeyChecking=accept-new \
             -r "${STAGING_DIR}/rubidium/." "${DEPLOY_USER}@${DEPLOY_HOST}:${DEPLOY_PATH}"
