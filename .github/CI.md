@@ -128,8 +128,11 @@ build step (includes `-Deploy`), or call `ci-windows.ps1` with `-Deploy`,
 
 **Prod-Rubidium** (production): `jenkins-sneeze-rubidium.bat` passes `-Deploy`
 and `-CdnRoot \\prod-web0\inetpub\cdn.rp1.com\rubidium`. `ci-windows.ps1`
-uses that same path when `-CdnRoot` is omitted. Manifest URL stays the CMake
-default (`https://cdn.rp1.com/rubidium/`) unless `-ManifestCdnUrl` is passed.
+uses that same path when `-CdnRoot` is omitted. Before register it checks
+out `pkg/manifest.json` from `origin/main`, then the bat runs
+`commit-manifest.cmd` to push the Windows entry back. Bind `GITHUB_TOKEN`
+(Contents: write) on that job. Manifest URL stays the CMake default
+(`https://cdn.rp1.com/rubidium/`) unless `-ManifestCdnUrl` is passed.
 
 ### Jenkins - Windows code signing (Azure Artifact Signing)
 

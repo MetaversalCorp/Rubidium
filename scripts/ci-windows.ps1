@@ -1,4 +1,4 @@
-# Copyright 2026 Metaversal Corporation. All rights reserved.
+﻿# Copyright 2026 Metaversal Corporation. All rights reserved.
 #
 # Windows CI entry point.
 #
@@ -757,6 +757,29 @@ CPack/NSIS would ship without UI fonts. Check src/CMakeLists.txt install(CODE) a
    }
 
    # ---- Register in manifest ---------------------------------------------
+   #
+   # Start from origin/main so a Windows register keeps Linux/macOS entries
+   # that GitHub Deploy already pushed, and the other way around.
+
+   Write-Host ''
+   Write-Host '============================================================'
+   Write-Host '  Manifest: check out origin/main'
+   Write-Host '============================================================'
+
+   Push-Location $RubidiumDir
+   & git fetch origin main
+   if ($LASTEXITCODE -ne 0) {
+      Pop-Location
+      Write-Error 'git fetch origin main failed — refusing to register on a stale pkg/manifest.json'
+      exit 1
+   }
+   & git checkout origin/main -- pkg/manifest.json
+   if ($LASTEXITCODE -ne 0) {
+      Pop-Location
+      Write-Error 'git checkout origin/main -- pkg/manifest.json failed'
+      exit 1
+   }
+   Pop-Location
 
    Write-Host ''
    Write-Host '============================================================'
