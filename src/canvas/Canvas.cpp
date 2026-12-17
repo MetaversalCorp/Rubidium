@@ -22,7 +22,8 @@ CANVAS::CANVAS (LOGGER* pLogger, std::string sName) :
    m_nWidth_Pending (0), m_nHeight_Pending (0),
    m_nChildX (0), m_nChildY (0), m_nChildW (-1), m_nChildH (-1),
    m_bPrevPlus (false), m_bPrevMinus (false), m_bPrevSlash (false),
-   m_bPrevLeft (false)
+   m_bPrevLeft (false),
+   m_bMouseStale (false)
 #ifdef TEMPORARY_DIGIT_KEYS
    , m_nDigitsPrev (0)
    , m_nKeyPrev (0)
@@ -129,8 +130,17 @@ void CANVAS::HandleEvent (SDL_Event& Event)
       case SDL_EVENT_MOUSE_MOTION:
          nMouseX  = static_cast<int> (Event.motion.x);
          nMouseY  = static_cast<int> (Event.motion.y);
-         nMouseDX = static_cast<int> (Event.motion.xrel);
-         nMouseDY = static_cast<int> (Event.motion.yrel);
+         if (m_bMouseStale)
+         {
+            nMouseDX = 0;
+            nMouseDY = 0;
+            m_bMouseStale = false;
+         }
+         else
+         {
+            nMouseDX = static_cast<int> (Event.motion.xrel);
+            nMouseDY = static_cast<int> (Event.motion.yrel);
+         }
          break;
 
       case SDL_EVENT_MOUSE_BUTTON_DOWN:
@@ -138,6 +148,7 @@ void CANVAS::HandleEvent (SDL_Event& Event)
          nMouseY = static_cast<int> (Event.button.y);
          if (Event.button.button == SDL_BUTTON_LEFT)  bMouseLeft = true;
          if (Event.button.button == SDL_BUTTON_RIGHT) bMouseRight = true;
+         m_bMouseStale = true;
          break;
 
       case SDL_EVENT_MOUSE_BUTTON_UP:

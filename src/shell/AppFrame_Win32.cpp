@@ -845,6 +845,10 @@ public:
       GetWindowRect (m_hwndSetting, &rcBtn);
 
       TrackPopupMenu (m_hPopupMenu, TPM_RIGHTALIGN | TPM_TOPALIGN, rcBtn.right, rcBtn.bottom, 0, m_hWnd, nullptr);
+
+      // A clicked button keeps the keyboard focus, and a focused button clicks
+      // itself on Space, which is also the travel-up key.
+      SetFocus (m_hWnd);
    }
 
    void UpdateLogLevelMenu ()
@@ -1376,20 +1380,25 @@ public:
    }
 
    // The canvas SDL child is WS_EX_NOACTIVATE, so clicks there never take
-   // keyboard focus off the URL EDIT. PARENTNOTIFY fires for child button
-   // downs -- pull focus back to the frame (unless the click was on the EDIT
-   // itself) so WASD / other viewport keys work again.
+   // keyboard focus off whatever had it (the URL EDIT, a toolbar button).
+   // PARENTNOTIFY fires for child button downs -- pull focus back to the
+   // frame (unless the click was on the EDIT itself) so WASD / Space / other
+   // viewport keys reach the viewport and nothing else. lParam is the cursor
+   // in frame client coordinates, not a window.
    LRESULT onParentNotify (bool& bDefWndProc, WPARAM wParam, LPARAM lParam)
    {
       LRESULT lResult = 0;
       UINT uEvent = LOWORD (wParam);
+      POINT ptClick;
 
-      if ((uEvent == WM_LBUTTONDOWN  ||  uEvent == WM_RBUTTONDOWN  ||  uEvent == WM_MBUTTONDOWN)
-          &&  m_hEdit
-          &&  GetFocus () == m_hEdit
-          &&  reinterpret_cast<HWND>(lParam) != m_hEdit)
+      if ((uEvent == WM_LBUTTONDOWN  ||  uEvent == WM_RBUTTONDOWN  ||  uEvent == WM_MBUTTONDOWN)  &&  GetFocus () != m_hWnd)
       {
-         SetFocus (m_hWnd);
+         ptClick.x = GET_X_LPARAM (lParam);
+         ptClick.y = GET_Y_LPARAM (lParam);
+         ClientToScreen (m_hWnd, &ptClick);
+
+         if (m_hEdit == nullptr  ||  WindowFromPoint (ptClick) != m_hEdit)
+            SetFocus (m_hWnd);
       }
 
       return lResult;
