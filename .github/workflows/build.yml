@@ -93,7 +93,7 @@ jobs:
           fi
 
           BRANCH="${GITHUB_HEAD_REF:-${GITHUB_REF_NAME}}"
-          log "::group::find-sneeze (revision 2026-06-01 — always latest main artifacts)"
+          log "::group::find-sneeze (latest main run; a failed latest Sneeze build fails Rubidium)"
           log "Rubidium branch: $BRANCH (Sneeze artifacts always from main)"
           log "GITHUB_RUN_ID=${GITHUB_RUN_ID:-?}  GITHUB_SHA=${GITHUB_SHA:-?}"
           log "SNEEZE_REPO=${{ env.SNEEZE_REPO }}"
@@ -331,9 +331,7 @@ jobs:
           }
 
           # Sneeze publishes Linux and macOS from separate workflows. Android
-          # libs are produced by the Android job on Build Linux, so linux-libs
-          # and android-libs can be different runs until a new Linux build
-          # finishes. One run does not contain macos-libs.
+          # libs come from the Android job on that same Build Linux run.
           has_artifact() {
             local rid="$1"
             local want="$2"
@@ -342,25 +340,46 @@ jobs:
             echo "$names" | grep -qx "$want"
           }
 
-          find_platform_run() {
+          # Newest run of one Sneeze workflow on main. Does not walk back to an
+          # older success. Prints "id status conclusion url" on stdout.
+          latest_workflow_run() {
+            local workflow="$1"
+            local body line
+            if ! body=$(gh api "repos/${{ env.SNEEZE_REPO }}/actions/workflows/${workflow}/runs?branch=main&per_page=8&exclude_pull_requests=true" 2>&1)
+            then
+              log "$body"
+              echo "::error::Cannot list Sneeze ${workflow} runs. Check SNEEZE_TOKEN." >&2
+              exit 1
+            fi
+            line=$(echo "$body" | jq -r '[.workflow_runs[] | select(.event != "pull_request")][0] | "\(.id) \(.status) \(.conclusion // "none") \(.html_url)"')
+            if [ -z "$line" ] || [ "$line" = "null" ] || [[ "$line" != [0-9]* ]]
+            then
+              echo "::error::No Sneeze ${workflow} runs on main." >&2
+              exit 1
+            fi
+            printf '%s\n' "$line"
+          }
+
+          # Require the newest run to have succeeded and to still hold artifact.
+          # Prints the run id. Exits the job otherwise.
+          require_latest_artifact() {
             local workflow="$1"
             local artifact="$2"
-            local body rid
-            body=$(gh api "repos/${{ env.SNEEZE_REPO }}/actions/workflows/${workflow}/runs?branch=main&status=success&per_page=8&exclude_pull_requests=true")
-            while IFS= read -r rid
-            do
-              if [ -z "$rid" ] || [ "$rid" = "null" ]
-              then
-                continue
-              fi
-              log "  ${workflow} run ${rid}: checking ${artifact}"
-              if has_artifact "$rid" "$artifact"
-              then
-                printf '%s\n' "$rid"
-                return 0
-              fi
-            done < <(echo "$body" | jq -r '.workflow_runs[] | select(.event != "pull_request") | .id')
-            return 1
+            local rid status conclusion url
+            read -r rid status conclusion url <<< "$(latest_workflow_run "$workflow")"
+            log "Latest ${workflow}: run ${rid} status=${status} conclusion=${conclusion}"
+            log "  ${url}"
+            if [ "$conclusion" != "success" ]
+            then
+              echo "::error::Latest Sneeze ${workflow} run ${rid} is ${status}/${conclusion}, not success. ${url}" >&2
+              exit 1
+            fi
+            if ! has_artifact "$rid" "$artifact"
+            then
+              echo "::error::Latest Sneeze ${workflow} run ${rid} succeeded but is missing ${artifact}. ${url}" >&2
+              exit 1
+            fi
+            printf '%s\n' "$rid"
           }
 
           run_sha() {
@@ -374,6 +393,12 @@ jobs:
           if [ -n "$MANUAL_RUN_ID" ]
           then
             log "workflow_dispatch sneeze_run_id=${MANUAL_RUN_ID}"
+            MANUAL_CONCLUSION=$(gh api "repos/${{ env.SNEEZE_REPO }}/actions/runs/${MANUAL_RUN_ID}" --jq '.conclusion // "none"')
+            if [ "$MANUAL_CONCLUSION" != "success" ]
+            then
+              echo "::error::sneeze_run_id ${MANUAL_RUN_ID} concluded ${MANUAL_CONCLUSION}, not success." >&2
+              exit 1
+            fi
             if has_artifact "$MANUAL_RUN_ID" linux-libs
             then
               LINUX_RUN="$MANUAL_RUN_ID"
@@ -389,18 +414,21 @@ jobs:
           fi
           if [ -z "$LINUX_RUN" ]
           then
-            log "Selecting latest Sneeze Build Linux run with linux-libs..."
-            LINUX_RUN=$(find_platform_run build-linux.yml linux-libs | tail -n 1)
+            log "Requiring the latest Sneeze Build Linux run to have succeeded with linux-libs..."
+            LINUX_RUN=$(require_latest_artifact build-linux.yml linux-libs | tail -n 1)
           fi
           if [ -z "$MACOS_RUN" ]
           then
-            log "Selecting latest Sneeze Build macOS run with macos-libs..."
-            MACOS_RUN=$(find_platform_run build-macos.yml macos-libs | tail -n 1)
+            log "Requiring the latest Sneeze Build macOS run to have succeeded with macos-libs..."
+            MACOS_RUN=$(require_latest_artifact build-macos.yml macos-libs | tail -n 1)
           fi
           if [ -z "$ANDROID_RUN" ]
           then
-            log "Selecting latest Sneeze Build Linux run with android-libs..."
-            ANDROID_RUN=$(find_platform_run build-linux.yml android-libs | tail -n 1 || true)
+            log "Checking android-libs on the same latest Build Linux run ${LINUX_RUN}..."
+            if has_artifact "$LINUX_RUN" android-libs
+            then
+              ANDROID_RUN="$LINUX_RUN"
+            fi
           fi
           if ! [[ "$LINUX_RUN" =~ ^[0-9]+$ ]] || ! [[ "$MACOS_RUN" =~ ^[0-9]+$ ]]
           then

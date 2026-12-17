@@ -21,9 +21,9 @@ them for production manual runs.
 ## Flow
 
 ```
-find-sneeze  -> latest Sneeze Build Linux run with linux-libs
-                latest Sneeze Build Linux run with android-libs
-                latest Sneeze Build macOS run with macos-libs
+find-sneeze  -> newest Sneeze Build Linux run (must be success + linux-libs)
+                android-libs from that same Linux run, when the run published it
+                newest Sneeze Build macOS run (must be success + macos-libs)
    ↓
 linux / macos / android / quest
              -> checkout that run's Sneeze SHA, download that bundle,
@@ -37,12 +37,12 @@ Quest reuses the `sdl3-android` artifact. iOS stays disabled.
 
 ## Cross-repo artifact download
 
-`find-sneeze` queries Sneeze's recent successful **Build** workflow runs via
-`gh api` and picks the latest run that still has dep artifacts (`linux-*`,
-`macos-*`, `android-*`, etc. - roughly 10+ per platform). **The Rubidium
-workflow fails** if no qualifying run exists (auth errors, no green Sneeze
-build on the branch / `main`, or artifacts expired). Platform jobs do not run
-silently without Sneeze.
+`find-sneeze` reads the newest **Build Linux** run and the newest **Build macOS**
+run on Sneeze `main`. It does not skip a failed or in-progress run to reuse an
+older success. **The Rubidium workflow fails** when either latest run is not
+`success`, or when a successful run is missing `linux-libs` / `macos-libs`.
+`android-libs` comes from that same latest Linux run. Platform jobs do not run
+when `find-sneeze` fails.
 
 Sneeze CI sets `retention-days: 90` on uploaded deps (public repo maximum). Each platform also
 uploads a `${platform}-libs` bundle artifact. A run can stay green in the UI
@@ -80,10 +80,11 @@ expired - re-run Sneeze **Build** on `main`, not Rubidium alone.
 
 ## Sneeze version policy
 
-Rubidium always consumes the **latest successful Sneeze CI output on `main`**
-(`find-sneeze` does not match feature branches). Both repos are expected to
-auto-build on `main` updates; re-run Sneeze **Build** on `main` if Rubidium
-fails with missing artifacts or API header checks.
+Rubidium consumes the **newest Sneeze CI run on `main`** for Build Linux and
+Build macOS (`find-sneeze` does not match feature branches, and does not fall
+back to an older green run). A failed latest Sneeze build fails Rubidium.
+Re-run Sneeze **Build** on `main` and wait for it to succeed before re-running
+Rubidium.
 
 **Jenkins (Windows), Rubidium job:** Git checks Rubidium out into
 `%WORKSPACE%\Rubidium`. One build step:
