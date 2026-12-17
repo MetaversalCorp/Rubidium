@@ -89,7 +89,7 @@ jobs:
         run: |
           set -euo pipefail
           REPO="${{ github.repository }}"
-          REQUIRED_ARTIFACTS="rubidium-linux-x64 rubidium-macos-universal-dmg"
+          REQUIRED_ARTIFACTS="rubidium-linux-x64 rubidium-macos-universal-dmg rubidium-android-apk rubidium-quest-apk"
 
           run_has_all_artifacts() {
             local rid="$1"
