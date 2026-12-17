@@ -4,7 +4,7 @@
 # Assembles the CDN folder layout (matches pkg/manifest.json URL paths from
 # generate_manifest: .../releases/<ver>/... and ci-windows.ps1 upload targets).
 #   rubidium/manifest.json
-#   rubidium/download/   — "latest" stubs (Rubidium.dmg, Rubidium.tar.gz, Rubidium.apk, RubidiumQuest.apk, …)
+#   rubidium/download/   — "latest" stubs (Rubidium.dmg, Rubidium.tar.gz, Rubidium.apk, Rubidium-quest.apk, …)
 #   rubidium/releases/<version>/ — versioned installers
 #
 # Buru SFTP: if your server already has Release/Download with capitals, rename to
@@ -139,7 +139,7 @@ if [[ -n "$QUEST_APK" ]]
 then
    QAPK_NAME="Rubidium-${VERSION}-quest-arm64.apk"
    cp -f "$QUEST_APK" "${REL}/${QAPK_NAME}"
-   cp -f "$QUEST_APK" "${DL}/RubidiumQuest.apk"
+   cp -f "$QUEST_APK" "${DL}/Rubidium-quest.apk"
 fi
 
 echo "CDN staging layout at ${OUT}:"
