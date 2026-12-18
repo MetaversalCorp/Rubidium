@@ -5,7 +5,7 @@ name: Build
 on:
   push:
     branches:
-      - main
+      - openxr-main-merge
     paths:
       - 'VERSION'
   workflow_dispatch:
