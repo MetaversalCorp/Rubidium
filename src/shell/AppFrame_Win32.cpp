@@ -308,7 +308,7 @@ public:
       CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_WINDOW,       jSettings["developer"].value ("console", false) ? MF_CHECKED : MF_UNCHECKED);
       CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_GUIDES_ORBIT, jSettings["developer"]["guides"].value ("orbit", false) ? MF_CHECKED : MF_UNCHECKED);
       CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_GUIDES_BODY,  jSettings["developer"]["guides"].value ("body", false) ? MF_CHECKED : MF_UNCHECKED);
-      CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_LABELS_BODY,  jSettings["developer"]["labels"].value ("body", false) ? MF_CHECKED : MF_UNCHECKED);
+      CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_LABELS_BODY,  jSettings["developer"]["labels"].value ("body", true) ? MF_CHECKED : MF_UNCHECKED);
       CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_MOVEMENT,     jSettings["developer"].value ("movement", false) ? MF_CHECKED : MF_UNCHECKED);
 
       UpdateLogLevelMenu ();
@@ -948,7 +948,7 @@ public:
       m_pSneeze->GetConfig (Config);
 
       nlohmann::json& jSettings = APPNATIVE::GetInstance ()->SettingToJSON ();
-      Config.bLabels_Body = jSettings["developer"]["labels"].value ("body", false);
+      Config.bLabels_Body = jSettings["developer"]["labels"].value ("body", true);
 
       Config.bLabels_Body = !Config.bLabels_Body;
 
