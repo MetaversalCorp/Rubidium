@@ -254,7 +254,10 @@ set (SNEEZE_PLATFORM "${RUBIDIUM_PLATFORM}")
 # Parallel MSBuild can otherwise link those targets before Sneeze.lib is written (LNK1104).
 set (SNEEZE_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set (SNEEZE_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
-if (ANDROID)
+# Phone Android has no OpenXR session. Quest passes -DSNEEZE_ENABLE_XR=ON
+# and Sneeze only honors that when this cache value is left on. Forcing it
+# off here runs before add_subdirectory and compiles XrRuntime_Stub.cpp.
+if (ANDROID AND NOT RUBIDIUM_PLATFORM STREQUAL "quest-arm64")
    set (SNEEZE_ENABLE_XR OFF CACHE BOOL "" FORCE)
 endif ()
 
