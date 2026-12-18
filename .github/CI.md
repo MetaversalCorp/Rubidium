@@ -21,23 +21,28 @@ them for production manual runs.
 ## Flow
 
 ```
-find-sneeze  -> discover the latest successful Sneeze CI run on main
+find-sneeze  -> newest Sneeze Build Linux run (must be success + linux-libs)
+                android-libs from that same Linux run, when the run published it
+                newest Sneeze Build macOS run (must be success + macos-libs)
    ↓
-linux/macos/ios/android/quest  -> checkout Sneeze repo + download matching
-                                  <platform>-* artifacts, build Rubidium,
-                                  upload app artifact
+linux / macos / android / quest
+             -> checkout that run's Sneeze SHA, download that bundle,
+                build Rubidium, upload the app artifact
 ```
 
-All platform jobs run in parallel after `find-sneeze`.
+Linux, macOS, Android, and Quest run in parallel after `find-sneeze`.
+Android and Quest both use `android-libs` from Sneeze Build Linux (the
+Android job on that workflow) plus host `linux-glslang` from the Linux run.
+Quest reuses the `sdl3-android` artifact. iOS stays disabled.
 
 ## Cross-repo artifact download
 
-`find-sneeze` queries Sneeze's recent successful **Build** workflow runs via
-`gh api` and picks the latest run that still has dep artifacts (`linux-*`,
-`macos-*`, `android-*`, etc. - roughly 10+ per platform). **The Rubidium
-workflow fails** if no qualifying run exists (auth errors, no green Sneeze
-build on the branch / `main`, or artifacts expired). Platform jobs do not run
-silently without Sneeze.
+`find-sneeze` reads the newest **Build Linux** run and the newest **Build macOS**
+run on Sneeze `main`. It does not skip a failed or in-progress run to reuse an
+older success. **The Rubidium workflow fails** when either latest run is not
+`success`, or when a successful run is missing `linux-libs` / `macos-libs`.
+`android-libs` comes from that same latest Linux run. Platform jobs do not run
+when `find-sneeze` fails.
 
 Sneeze CI sets `retention-days: 90` on uploaded deps (public repo maximum). Each platform also
 uploads a `${platform}-libs` bundle artifact. A run can stay green in the UI
@@ -75,15 +80,30 @@ expired - re-run Sneeze **Build** on `main`, not Rubidium alone.
 
 ## Sneeze version policy
 
-Rubidium always consumes the **latest successful Sneeze CI output on `main`**
-(`find-sneeze` does not match feature branches). Both repos are expected to
-auto-build on `main` updates; re-run Sneeze **Build** on `main` if Rubidium
-fails with missing artifacts or API header checks.
+Rubidium consumes the **newest Sneeze CI run on `main`** for Build Linux and
+Build macOS (`find-sneeze` does not match feature branches, and does not fall
+back to an older green run). A failed latest Sneeze build fails Rubidium.
+Re-run Sneeze **Build** on `main` and wait for it to succeed before re-running
+Rubidium.
 
-**Jenkins (Windows):** `ci-windows.ps1` resets `../Sneeze` to `origin/main`,
-rebuilds Sneeze (`build-windows.ps1 -All -Sync`), then builds Rubidium. Bind
-the SCM SSH credential as `SNEEZE_CI_SSH_KEY` (+ `SNEEZE_CI_SSH_PASSPHRASE`)
-so the sibling Sneeze `git fetch` works (same as the Sneeze Jenkins job).
+**Jenkins (Windows), Rubidium job:** Git checks Rubidium out into
+`%WORKSPACE%\Rubidium`. One build step:
+
+```bat
+call "%WORKSPACE%\Rubidium\scripts\jenkins-sneeze-rubidium.bat"
+```
+
+Sneeze is a separate Jenkins job. This step does not clone, fetch, or build
+it, and it does not use `SNEEZE_CI_SSH_KEY`. `SNEEZE_DIR` is
+`%WORKSPACE%\Sneeze` (on the agent, `C:\j\ga\Sneeze`), the same workspace root
+as Rubidium, Artemis, and Gezundheit. The bat sets `SKIP_SNEEZE_SYNC=1` and
+`SKIP_SNEEZE_BUILD=1` and requires `Sneeze.lib` in that tree. Extra args after
+the `call` are passed to `ci-windows.ps1` (for example `-Deploy`).
+
+**Jenkins (Windows), `ci-windows.ps1` alone:** still resets `../Sneeze` to
+`origin/main`, rebuilds Sneeze (`build-windows.ps1 -All -Sync`), then builds
+Rubidium. Same SSH binding. Use this only when the job does not run
+`jenkins-sneeze-rubidium.bat` first.
 `-Sync` moves persistent `deps/repos/*` clones to each recipe's pinned tag when
 Sneeze bumps a dep (e.g. Halogen `v1.1.8`) without wiping the whole workspace.
 There is no separate Windows Sneeze artifact download - the sibling checkout
@@ -107,9 +127,13 @@ build step (includes `-Deploy`), or call `ci-windows.ps1` with `-Deploy`,
 `-CdnRoot`, `-ManifestCdnUrl`, and `-Config Release`. Do **not** pass
 `-DefaultHome` (deprecated, ignored).
 
-**Prod-Rubidium** (production): pass `-Deploy` plus production `-CdnRoot` /
-`-ManifestCdnUrl` as needed. Without `-Deploy`, CDN upload is skipped (build
-+ package only - same as GitHub Build with Deploy unchecked).
+**Prod-Rubidium** (production): `jenkins-sneeze-rubidium.bat` passes `-Deploy`
+and `-CdnRoot \\prod-web0\inetpub\cdn.rp1.com\rubidium`. `ci-windows.ps1`
+uses that same path when `-CdnRoot` is omitted. Before register it checks
+out `pkg/manifest.json` from `origin/main`, then the bat runs
+`commit-manifest.cmd` to push the Windows entry back. Bind `GITHUB_TOKEN`
+(Contents: write) on that job. Manifest URL stays the CMake default
+(`https://cdn.rp1.com/rubidium/`) unless `-ManifestCdnUrl` is passed.
 
 ### Jenkins - Windows code signing (Azure Artifact Signing)
 

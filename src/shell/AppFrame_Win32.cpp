@@ -294,15 +294,21 @@ public:
       AppendMenuA (m_hPopupMenu, MF_STRING, IDM_INSPECTOR_RML, "Inspector\tF12");
       AppendMenuA (m_hPopupMenu, MF_SEPARATOR, 0, nullptr);
       AppendMenuA (m_hPopupMenu, MF_STRING, IDM_DEVELOPER_WINDOW,       "Show Developer Console");
-      AppendMenuA (m_hPopupMenu, MF_STRING, IDM_DEVELOPER_BOUNDINGBOX,  "Show Developer BoundingBox");
+      AppendMenuA (m_hPopupMenu, MF_STRING, IDM_DEVELOPER_GUIDES_ORBIT, "Show Orbit Guides");
+      AppendMenuA (m_hPopupMenu, MF_STRING, IDM_DEVELOPER_GUIDES_BODY,  "Show Body Guides");
+      AppendMenuA (m_hPopupMenu, MF_STRING, IDM_DEVELOPER_LABELS_BODY,  "Show Body Labels");
+      AppendMenuA (m_hPopupMenu, MF_STRING, IDM_DEVELOPER_MOVEMENT,     "Show Developer Movement");
       AppendMenuA (m_hPopupMenu, MF_SEPARATOR, 0, nullptr);
       AppendMenuA (m_hPopupMenu, MF_STRING, IDM_RELEASE_NOTES, "Release Notes");
       AppendMenuA (m_hPopupMenu, MF_STRING, IDM_CHECK_UPDATE, "Check for Updates");
       AppendMenuA (m_hPopupMenu, MF_SEPARATOR, 0, nullptr);
       AppendMenuA (m_hPopupMenu, MF_STRING, IDM_EXIT, "Exit");
 
-      CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_WINDOW,      jSettings["developer"].value ("console", false) ? MF_CHECKED : MF_UNCHECKED);
-      CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_BOUNDINGBOX, jSettings["developer"].value ("boundingbox", false) ? MF_CHECKED : MF_UNCHECKED);
+      CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_WINDOW,       jSettings["developer"].value ("console", false) ? MF_CHECKED : MF_UNCHECKED);
+      CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_GUIDES_ORBIT, jSettings["developer"]["guides"].value ("orbit", false) ? MF_CHECKED : MF_UNCHECKED);
+      CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_GUIDES_BODY,  jSettings["developer"]["guides"].value ("body", false) ? MF_CHECKED : MF_UNCHECKED);
+      CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_LABELS_BODY,  jSettings["developer"]["labels"].value ("body", false) ? MF_CHECKED : MF_UNCHECKED);
+      CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_MOVEMENT,     jSettings["developer"].value ("movement", false) ? MF_CHECKED : MF_UNCHECKED);
 
       UpdateLogLevelMenu ();
 
@@ -839,6 +845,10 @@ public:
       GetWindowRect (m_hwndSetting, &rcBtn);
 
       TrackPopupMenu (m_hPopupMenu, TPM_RIGHTALIGN | TPM_TOPALIGN, rcBtn.right, rcBtn.bottom, 0, m_hWnd, nullptr);
+
+      // A clicked button keeps the keyboard focus, and a focused button clicks
+      // itself on Space, which is also the travel-up key.
+      SetFocus (m_hWnd);
    }
 
    void UpdateLogLevelMenu ()
@@ -894,20 +904,74 @@ public:
       jSettings["developer"]["console"] = !bConsole;
    }
 
-   void DeveloperBoundingBox ()
+   void DeveloperGuidesOrbit ()
    {
       SNEEZE::ENGINE::CONFIG Config;
 
       m_pSneeze->GetConfig (Config);
 
       nlohmann::json& jSettings = APPNATIVE::GetInstance ()->SettingToJSON ();
-      Config.bBoundingBox = jSettings["developer"].value ("boundingbox", false);
+      Config.bGuides_Orbit = jSettings["developer"]["guides"].value ("orbit", false);
 
-      Config.bBoundingBox = !Config.bBoundingBox;
+      Config.bGuides_Orbit = !Config.bGuides_Orbit;
 
-      CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_BOUNDINGBOX, Config.bBoundingBox ? MF_CHECKED : MF_UNCHECKED);
+      CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_GUIDES_ORBIT, Config.bGuides_Orbit ? MF_CHECKED : MF_UNCHECKED);
 
-      jSettings["developer"]["boundingbox"] = Config.bBoundingBox;
+      jSettings["developer"]["guides"]["orbit"] = Config.bGuides_Orbit;
+
+      m_pSneeze->SetConfig (Config);
+   }
+
+   void DeveloperGuidesBody ()
+   {
+      SNEEZE::ENGINE::CONFIG Config;
+
+      m_pSneeze->GetConfig (Config);
+
+      nlohmann::json& jSettings = APPNATIVE::GetInstance ()->SettingToJSON ();
+      Config.bGuides_Body = jSettings["developer"]["guides"].value ("body", false);
+
+      Config.bGuides_Body = !Config.bGuides_Body;
+
+      CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_GUIDES_BODY, Config.bGuides_Body ? MF_CHECKED : MF_UNCHECKED);
+
+      jSettings["developer"]["guides"]["body"] = Config.bGuides_Body;
+
+      m_pSneeze->SetConfig (Config);
+   }
+
+   void DeveloperLabelsBody ()
+   {
+      SNEEZE::ENGINE::CONFIG Config;
+
+      m_pSneeze->GetConfig (Config);
+
+      nlohmann::json& jSettings = APPNATIVE::GetInstance ()->SettingToJSON ();
+      Config.bLabels_Body = jSettings["developer"]["labels"].value ("body", false);
+
+      Config.bLabels_Body = !Config.bLabels_Body;
+
+      CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_LABELS_BODY, Config.bLabels_Body ? MF_CHECKED : MF_UNCHECKED);
+
+      jSettings["developer"]["labels"]["body"] = Config.bLabels_Body;
+
+      m_pSneeze->SetConfig (Config);
+   }
+
+   void DeveloperMovement ()
+   {
+      SNEEZE::ENGINE::CONFIG Config;
+
+      m_pSneeze->GetConfig (Config);
+
+      nlohmann::json& jSettings = APPNATIVE::GetInstance ()->SettingToJSON ();
+      Config.bMovement = jSettings["developer"].value ("movement", false);
+
+      Config.bMovement = !Config.bMovement;
+
+      CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_MOVEMENT, Config.bMovement ? MF_CHECKED : MF_UNCHECKED);
+
+      jSettings["developer"]["movement"] = Config.bMovement;
 
       m_pSneeze->SetConfig (Config);
    }
@@ -1316,20 +1380,25 @@ public:
    }
 
    // The canvas SDL child is WS_EX_NOACTIVATE, so clicks there never take
-   // keyboard focus off the URL EDIT. PARENTNOTIFY fires for child button
-   // downs -- pull focus back to the frame (unless the click was on the EDIT
-   // itself) so WASD / other viewport keys work again.
+   // keyboard focus off whatever had it (the URL EDIT, a toolbar button).
+   // PARENTNOTIFY fires for child button downs -- pull focus back to the
+   // frame (unless the click was on the EDIT itself) so WASD / Space / other
+   // viewport keys reach the viewport and nothing else. lParam is the cursor
+   // in frame client coordinates, not a window.
    LRESULT onParentNotify (bool& bDefWndProc, WPARAM wParam, LPARAM lParam)
    {
       LRESULT lResult = 0;
       UINT uEvent = LOWORD (wParam);
+      POINT ptClick;
 
-      if ((uEvent == WM_LBUTTONDOWN  ||  uEvent == WM_RBUTTONDOWN  ||  uEvent == WM_MBUTTONDOWN)
-          &&  m_hEdit
-          &&  GetFocus () == m_hEdit
-          &&  reinterpret_cast<HWND>(lParam) != m_hEdit)
+      if ((uEvent == WM_LBUTTONDOWN  ||  uEvent == WM_RBUTTONDOWN  ||  uEvent == WM_MBUTTONDOWN)  &&  GetFocus () != m_hWnd)
       {
-         SetFocus (m_hWnd);
+         ptClick.x = GET_X_LPARAM (lParam);
+         ptClick.y = GET_Y_LPARAM (lParam);
+         ClientToScreen (m_hWnd, &ptClick);
+
+         if (m_hEdit == nullptr  ||  WindowFromPoint (ptClick) != m_hEdit)
+            SetFocus (m_hWnd);
       }
 
       return lResult;
@@ -2075,7 +2144,10 @@ LRESULT CALLBACK APPFRAME_NATIVE::WndProc (HWND hWnd, UINT message, WPARAM wPara
             case IDM_RELEASE_NOTES:          pImpl->ShowReleaseNotes ();                     break;
             case IDM_SETTINGS:               pImpl->ShowSettings ();                         break;
             case IDM_DEVELOPER_WINDOW:       pImpl->DeveloperWindow ();                      break;
-            case IDM_DEVELOPER_BOUNDINGBOX:  pImpl->DeveloperBoundingBox ();                 break;
+            case IDM_DEVELOPER_GUIDES_ORBIT: pImpl->DeveloperGuidesOrbit ();                 break;
+            case IDM_DEVELOPER_GUIDES_BODY:  pImpl->DeveloperGuidesBody ();                  break;
+            case IDM_DEVELOPER_LABELS_BODY:  pImpl->DeveloperLabelsBody ();                  break;
+            case IDM_DEVELOPER_MOVEMENT:     pImpl->DeveloperMovement ();                    break;
             case IDM_CHECK_UPDATE:           pImpl->UpdateCheck ();                          break;
 
             case IDM_EXIT:

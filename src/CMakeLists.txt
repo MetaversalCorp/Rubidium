@@ -254,8 +254,12 @@ set (SNEEZE_PLATFORM "${RUBIDIUM_PLATFORM}")
 # Parallel MSBuild can otherwise link those targets before Sneeze.lib is written (LNK1104).
 set (SNEEZE_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set (SNEEZE_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
-# Phone Android scripts pass -DSNEEZE_ENABLE_XR=OFF. Quest (quest-arm64) passes ON.
-# Do not FORCE OFF here — that used to override CI / Quest -DSNEEZE_ENABLE_XR=ON.
+# Phone Android has no OpenXR session. Quest passes -DSNEEZE_ENABLE_XR=ON
+# and Sneeze only honors that when this cache value is left on. Forcing it
+# off here runs before add_subdirectory and compiles XrRuntime_Stub.cpp.
+if (ANDROID AND NOT RUBIDIUM_PLATFORM STREQUAL "quest-arm64")
+   set (SNEEZE_ENABLE_XR OFF CACHE BOOL "" FORCE)
+endif ()
 
 add_subdirectory ("${SNEEZE_DIR}/src" "${SNEEZE_DIR}/builds/${RUBIDIUM_PLATFORM}/build")
 
@@ -639,9 +643,11 @@ set (RELEASE_NOTES_HEADERS
 
 set (CLI_SOURCES
    cli/MsfCli.cpp
+   cli/MsfConvert.cpp
 )
 set (CLI_HEADERS
    cli/MsfCli.h
+   cli/MsfConvert.h
 )
 
 
@@ -1291,38 +1297,38 @@ if (APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
    # dylibs must live in Contents/MacOS/ (POST_BUILD + install_name_tool), not
    # a sibling bin/ folder — that layout breaks drag-to-Applications installs.
    install (CODE "
-      set (_macos \"\${CMAKE_INSTALL_PREFIX}/Rubidium.app/Contents/MacOS\")
-      if (NOT EXISTS \"\${_macos}/Rubidium\")
-         message (FATAL_ERROR \"Rubidium.app install incomplete: missing \${_macos}/Rubidium\")
+      set (_macos \"\${CMAKE_INSTALL_PREFIX}/${PRODUCT_NAME}.app/Contents/MacOS\")
+      if (NOT EXISTS \"\${_macos}/${PRODUCT_NAME}\")
+         message (FATAL_ERROR \"${PRODUCT_NAME}.app install incomplete: missing \${_macos}/${PRODUCT_NAME}\")
       endif ()
       foreach (_name IN ITEMS libwasmtime.dylib libanari.0.dylib libanari_library_halogen.dylib libMoltenVK.dylib)
          if (NOT EXISTS \"\${_macos}/\${_name}\")
-            message (FATAL_ERROR \"Rubidium.app missing runtime dylib \${_name} in \${_macos} (POST_BUILD bundle step did not run?)\")
+            message (FATAL_ERROR \"${PRODUCT_NAME}.app missing runtime dylib \${_name} in \${_macos} (POST_BUILD bundle step did not run?)\")
          endif ()
       endforeach ()
-      set (_resources \"\${CMAKE_INSTALL_PREFIX}/Rubidium.app/Contents/Resources\")
+      set (_resources \"\${CMAKE_INSTALL_PREFIX}/${PRODUCT_NAME}.app/Contents/Resources\")
       if (NOT EXISTS \"\${_resources}/MoltenVK_icd.json\")
-         message (FATAL_ERROR \"Rubidium.app missing MoltenVK_icd.json in Contents/Resources\")
+         message (FATAL_ERROR \"${PRODUCT_NAME}.app missing MoltenVK_icd.json in Contents/Resources\")
       endif ()
       set (_fonts_src \"${CMAKE_CURRENT_SOURCE_DIR}/../deps/fonts\")
-      set (_fonts_dst \"\${CMAKE_INSTALL_PREFIX}/Rubidium.app/Contents/Resources/fonts\")
+      set (_fonts_dst \"\${CMAKE_INSTALL_PREFIX}/${PRODUCT_NAME}.app/Contents/Resources/fonts\")
       if (NOT EXISTS \"\${_fonts_src}/Inter/Inter-Regular.ttf\")
          message (FATAL_ERROR \"install: bundled fonts missing at \${_fonts_src} (run scripts/build-deps.sh --only fonts)\")
       endif ()
       file (MAKE_DIRECTORY \"\${_fonts_dst}\")
       file (COPY \"\${_fonts_src}/\" DESTINATION \"\${_fonts_dst}\" FILES_MATCHING PATTERN \"*.ttf\")
-      file (MAKE_DIRECTORY \"\${CMAKE_INSTALL_PREFIX}/Rubidium.app/Contents/Resources/images\")
-      file (COPY \"${CMAKE_CURRENT_SOURCE_DIR}/../pkg/logo.png\" DESTINATION \"\${CMAKE_INSTALL_PREFIX}/Rubidium.app/Contents/Resources/images\")
+      file (MAKE_DIRECTORY \"\${CMAKE_INSTALL_PREFIX}/${PRODUCT_NAME}.app/Contents/Resources/images\")
+      file (COPY \"${CMAKE_CURRENT_SOURCE_DIR}/../pkg/logo.png\" DESTINATION \"\${CMAKE_INSTALL_PREFIX}/${PRODUCT_NAME}.app/Contents/Resources/images\")
       if (NOT EXISTS \"\${_fonts_dst}/Inter/Inter-Regular.ttf\")
-         message (FATAL_ERROR \"Rubidium.app missing UI fonts in Contents/Resources/fonts\")
+         message (FATAL_ERROR \"${PRODUCT_NAME}.app missing UI fonts in Contents/Resources/fonts\")
       endif ()
       if (NOT DEFINED ENV{RUBIDIUM_SKIP_INSTALL_ADHOC_CODESIGN})
          execute_process (
             COMMAND codesign --force --deep --sign -
-               \"\${CMAKE_INSTALL_PREFIX}/Rubidium.app\"
+               \"\${CMAKE_INSTALL_PREFIX}/${PRODUCT_NAME}.app\"
             RESULT_VARIABLE _sign_rc)
          if (NOT _sign_rc EQUAL 0)
-            message (FATAL_ERROR \"codesign failed on installed Rubidium.app (rc=\${_sign_rc})\")
+            message (FATAL_ERROR \"codesign failed on installed ${PRODUCT_NAME}.app (rc=\${_sign_rc})\")
          endif ()
       endif ()
    ")

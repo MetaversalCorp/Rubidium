@@ -124,6 +124,9 @@
     <ClCompile Include="..\src\cli\MsfCli.cpp">
       <Filter>src\cli</Filter>
     </ClCompile>
+    <ClCompile Include="..\src\cli\MsfConvert.cpp">
+      <Filter>src\cli</Filter>
+    </ClCompile>
     <ClCompile Include="..\src\inspector\common\Button.cpp">
       <Filter>src\inspector\common</Filter>
     </ClCompile>
@@ -347,6 +350,9 @@
       <Filter>src\release_notes</Filter>
     </ClInclude>
     <ClInclude Include="..\src\cli\MsfCli.h">
+      <Filter>src\cli</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\cli\MsfConvert.h">
       <Filter>src\cli</Filter>
     </ClInclude>
     <ClInclude Include="..\src\inspector\common\Button.h">

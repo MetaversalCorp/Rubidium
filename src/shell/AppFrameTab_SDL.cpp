@@ -1,6 +1,7 @@
 // Copyright 2026 Metaversal Corporation. All rights reserved.
 
 #include "AppFrameTab_SDL.h"
+#include "Brand.h"
 
 #include <cmath>
 
@@ -205,8 +206,29 @@ public:
       m_pCanvas->Present (pFB, nFbW, nFbH);
    }
 
+   // Compositor thread: keep the message for the tab's next ProcessInput, or
+   // drop it when the halt has ended on its own.
+   void OnReorient (bool bHalted, const std::string& sFrom, const std::string& sTo) override
+   {
+      std::lock_guard<std::mutex> guard (m_mxReorient);
+
+      m_sReorient = bHalted ? "Your orientation will change from " + sFrom + " to " + sTo + "." : std::string ();
+   }
+
+   bool Reorient_Consume (std::string& sMessage)
+   {
+      std::lock_guard<std::mutex> guard (m_mxReorient);
+
+      sMessage = std::move (m_sReorient);
+      m_sReorient.clear ();
+
+      return !sMessage.empty ();
+   }
+
 private:
    RUBIDIUM::CANVAS* m_pCanvas;
+   std::mutex        m_mxReorient;
+   std::string       m_sReorient;
 };
 
 /*******************************************************************************************************************************
@@ -301,6 +323,9 @@ bool APPFRAMETAB_SDL::CreateContext (bool bReset)
    {
       m_pViewport = m_pContext->Viewport ();
 
+      if (m_pSettingsRml)
+         m_pSettingsRml->Viewport (m_pViewport);
+
       if (m_pInspectorRml)
       {
          m_pInspectorRml->SetContext (m_pContext);
@@ -320,6 +345,9 @@ void APPFRAMETAB_SDL::DestroyContext ()
 
    if (m_pContext)
    {
+      if (m_pSettingsRml)
+         m_pSettingsRml->Viewport (nullptr);
+
       m_pSneeze->Context_Close (m_pContext);
       m_pContext  = nullptr;
       m_pViewport = nullptr;
@@ -333,6 +361,19 @@ void APPFRAMETAB_SDL::ProcessInput ()
 
    if (m_pInspectorRml)
       m_pInspectorRml->ProcessPendingFiles ();
+
+   if (m_pSettingsRml)
+      m_pSettingsRml->Tick ();
+
+   // The view crossed into a region whose up differs and has stopped; the new
+   // up is taken when the user dismisses the message.
+   std::string sReorient;
+
+   if (m_pVPHost  &&  m_pViewport  &&  static_cast<VIEWPORT_HOST_SDL*> (m_pVPHost)->Reorient_Consume (sReorient))
+   {
+      SDL_ShowSimpleMessageBox (SDL_MESSAGEBOX_INFORMATION, PRODUCT_NAME, sReorient.c_str (), nullptr);
+      m_pViewport->Reorient ();
+   }
 }
 
 void APPFRAMETAB_SDL::ApplyMovementKeyEvent (SDL_Event& Event)
@@ -400,6 +441,7 @@ void APPFRAMETAB_SDL::ShowSettings (void* pOwner)
    if (m_pSettingsRml)
    {
       m_pSettingsRml->SetOwner (pOwner);
+      m_pSettingsRml->Viewport (m_pViewport);
 
       // Always bring the (single) Settings window to the front rather than
       // toggling it -- de-minimizes it if the user had minimized it. Closing is

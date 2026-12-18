@@ -1,4 +1,4 @@
-# Copyright 2026 Metaversal Corporation. All rights reserved.
+﻿# Copyright 2026 Metaversal Corporation. All rights reserved.
 #
 # Windows CI entry point.
 #
@@ -66,6 +66,11 @@
 #   SKIP_PROMOTE     - Set to '1' to register but not promote to stable
 #   SKIP_UPLOAD      - Set to '1' to force-skip CDN upload even with -Deploy
 #   SKIP_SNEEZE_SYNC - Set to '1' to skip git pull on ../Sneeze (local / already synced)
+#   SKIP_SNEEZE_BUILD - Set to '1' to skip the Sneeze -All rebuild and use the
+#                         existing sibling ../Sneeze directory. Requires
+#                         Sneeze.lib from the separate Sneeze Jenkins job.
+#                         scripts\jenkins-sneeze-rubidium.bat sets this.
+#                         This script does not clone Sneeze.
 #
 # Jenkins SSH (sibling ../Sneeze fetch):
 #   SCM Credentials do not apply to git fetch in this script. Bind the same
@@ -95,7 +100,7 @@ param (
    [ValidateSet ('Debug', 'Release')]
    [string] $Config = 'Release',
 
-   [string] $CdnRoot = '\\prod-web0.mv.local\inetpub\cdn.rp1.com\rubidium',
+   [string] $CdnRoot = '\\prod-web0\inetpub\cdn.rp1.com\rubidium',
    [string] $ManifestCdnUrl,
 
    [switch] $CommitManifest,
@@ -213,13 +218,26 @@ In the Jenkins binding, set Passphrase Variable to SNEEZE_CI_SSH_PASSPHRASE.
    }
 }
 
-Enable-CiSshAuth
+# This Jenkins step uses the Sneeze job's existing tree. It does not fetch
+# Sneeze, so the Sneeze deploy key is unused even if the job still binds it.
+if ($env:SKIP_SNEEZE_SYNC -eq '1') {
+   Write-Host '  Sneeze git sync skipped - SNEEZE_CI_SSH_KEY is not used'
+   Write-Host ''
+}
+else {
+   Enable-CiSshAuth
+}
 
 $ScriptDir    = Split-Path -Parent $MyInvocation.MyCommand.Path
 $RubidiumDir   = Resolve-Path (Join-Path $ScriptDir '..')
 . (Join-Path $RubidiumDir 'branding\Read-Product.ps1')
 $Product = Get-ProductIdentity $RubidiumDir
-$SneezeDir    = Join-Path (Split-Path -Parent $RubidiumDir) 'Sneeze'
+if (-not [string]::IsNullOrWhiteSpace($env:SNEEZE_DIR)) {
+   $SneezeDir = $env:SNEEZE_DIR
+}
+else {
+   $SneezeDir = Join-Path (Split-Path -Parent $RubidiumDir) 'Sneeze'
+}
 $Platform     = 'windows-x64'
 $ConfigLower  = $Config.ToLower()
 
@@ -232,7 +250,7 @@ $script:SignMetadataEffective = $SignMetadata
 $SneezeLibs   = Join-Path $SneezeDir "deps\builds\$Platform\$ConfigLower\libs"
 
 if (-not (Test-Path (Join-Path $SneezeDir '.git'))) {
-   Write-Error "Sneeze not found at $SneezeDir - clone and build it as a sibling directory first."
+   Write-Error "Sneeze not found at $SneezeDir. This job does not clone Sneeze. Set SNEEZE_DIR to the Sneeze Jenkins job directory."
    exit 1
 }
 
@@ -427,18 +445,35 @@ function Clear-SneezeStaleRmlUiStamp {
    }
 }
 
-Write-Host ''
-Write-Host '============================================================'
-Write-Host '  Build Sneeze (origin/main, stamp-cached)'
-Write-Host '============================================================'
-if ($script:SneezeHead) {
-   Write-Host "  Sneeze commit = $(git -C $SneezeDir rev-parse --short $script:SneezeHead)"
+if ($env:SKIP_SNEEZE_BUILD -eq '1') {
+   Write-Host ''
+   Write-Host '============================================================'
+   Write-Host '  Use Sneeze (already built)'
+   Write-Host '============================================================'
+   $SneezeLib = Join-Path $SneezeDir "builds\$Platform\install\$ConfigLower\lib\Sneeze.lib"
+   Write-Host "  Lib = $SneezeLib"
+   if (-not (Test-Path -LiteralPath $SneezeLib)) {
+      Write-Error @"
+Sneeze.lib is missing at $SneezeLib.
+The Sneeze Jenkins job builds that directory. This job does not clone or build Sneeze.
+"@
+      exit 1
+   }
 }
-Clear-SneezeStaleRmlUiStamp -SneezeRoot $SneezeDir -BuildConfig $Config
-& "$SneezeDir\scripts\build-windows.ps1" -All -Config $Config -Sync
-if ($LASTEXITCODE -ne 0) {
-   Write-Error "Sneeze build failed at $SneezeDir - fix Sneeze main before building Rubidium."
-   exit 1
+else {
+   Write-Host ''
+   Write-Host '============================================================'
+   Write-Host '  Build Sneeze (origin/main, stamp-cached)'
+   Write-Host '============================================================'
+   if ($script:SneezeHead) {
+      Write-Host "  Sneeze commit = $(git -C $SneezeDir rev-parse --short $script:SneezeHead)"
+   }
+   Clear-SneezeStaleRmlUiStamp -SneezeRoot $SneezeDir -BuildConfig $Config
+   & "$SneezeDir\scripts\build-windows.ps1" -All -Config $Config -Sync
+   if ($LASTEXITCODE -ne 0) {
+      Write-Error "Sneeze build failed at $SneezeDir - fix Sneeze main before building Rubidium."
+      exit 1
+   }
 }
 
 Push-Location $RubidiumDir
@@ -722,6 +757,29 @@ CPack/NSIS would ship without UI fonts. Check src/CMakeLists.txt install(CODE) a
    }
 
    # ---- Register in manifest ---------------------------------------------
+   #
+   # Start from origin/main so a Windows register keeps Linux/macOS entries
+   # that GitHub Deploy already pushed, and the other way around.
+
+   Write-Host ''
+   Write-Host '============================================================'
+   Write-Host '  Manifest: check out origin/main'
+   Write-Host '============================================================'
+
+   Push-Location $RubidiumDir
+   & git fetch origin main
+   if ($LASTEXITCODE -ne 0) {
+      Pop-Location
+      Write-Error 'git fetch origin main failed — refusing to register on a stale pkg/manifest.json'
+      exit 1
+   }
+   & git checkout origin/main -- pkg/manifest.json
+   if ($LASTEXITCODE -ne 0) {
+      Pop-Location
+      Write-Error 'git checkout origin/main -- pkg/manifest.json failed'
+      exit 1
+   }
+   Pop-Location
 
    Write-Host ''
    Write-Host '============================================================'

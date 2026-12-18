@@ -553,6 +553,6 @@ For a staged rollout, skip step 6 (or promote to a non-`stable` channel) until t
 
 ## License
 
-Rubidium is proprietary software. Copyright 2026 Metaversal Corporation. All rights reserved.
+Rubidium is licensed under the Apache License, Version 2.0. Copyright 2026 Metaversal Corporation. See [LICENSE.md](https://github.com/MetaversalCorp/Rubidium/blob/main/LICENSE.md) for details.
 
-See `NOTICE` for third-party attribution (Sneeze: Apache 2.0, SDL3: zlib).
+See [`NOTICE`](https://github.com/MetaversalCorp/Rubidium/blob/main/NOTICE) for third-party attribution (Sneeze: Apache 2.0, SDL3: zlib).

@@ -49,8 +49,8 @@ R"rml(
 </div>
 <div class="detail-section"><span class="section-arrow">&#xE5C5;</span> Orbit</div>
 <div class="detail-section-body">
-   <div class="detail-kv"><div class="detail-key">tmPeriod:</div><div class="detail-value" id="eld-orbit-period"></div></div>
-   <div class="detail-kv"><div class="detail-key">tmOrigin:</div><div class="detail-value" id="eld-orbit-origin"></div></div>
+   <div class="detail-kv"><div class="detail-key">dtxPeriod:</div><div class="detail-value" id="eld-orbit-period"></div></div>
+   <div class="detail-kv"><div class="detail-key">dtxOrigin:</div><div class="detail-value" id="eld-orbit-origin"></div></div>
    <div class="detail-kv"><div class="detail-key">dA:</div><div class="detail-value" id="eld-orbit-a"></div></div>
    <div class="detail-kv"><div class="detail-key">dB:</div><div class="detail-value" id="eld-orbit-b"></div></div>
 </div>
@@ -199,8 +199,8 @@ void IW_ELEMENTS_DETAIL_DETAILS::ShowNode (SNEEZE::NODE* pNode)
          Set ("eld-xf-rotation", FormatDouble4 (Pod.Transform.d4Rotation));
          Set ("eld-xf-scale",    FormatDouble3 (Pod.Transform.d3Scale));
 
-         Set ("eld-orbit-period", std::to_string (Pod.Orbit.Celestial.tmPeriod));
-         Set ("eld-orbit-origin", std::to_string (Pod.Orbit.Celestial.tmOrigin));
+         Set ("eld-orbit-period", std::to_string (Pod.Orbit.Celestial.dtxPeriod));
+         Set ("eld-orbit-origin", std::to_string (Pod.Orbit.Celestial.dtxOrigin));
          Set ("eld-orbit-a",      FormatDouble (Pod.Orbit.Celestial.dA));
          Set ("eld-orbit-b",      FormatDouble (Pod.Orbit.Celestial.dB));
 

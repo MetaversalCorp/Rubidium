@@ -1,6 +1,8 @@
 // Copyright 2026 Metaversal Corporation. All rights reserved.
 
 #include "cli/MsfCli.h"
+#include "cli/MsfConvert.h"
+#include "Brand.h"
 
 namespace RUBIDIUM
 {
@@ -42,10 +44,12 @@ static void PrintUsage ()
 {
    std::cerr
       << "Usage:\n"
-      << "  Sign:    Rubidium --sign --payload <json> --key <key.pem> --cert <cert.pem>\n"
+      << "  Sign:    " PRODUCT_NAME " --sign --payload <json> --key <key.pem> --cert <cert.pem>\n"
       << "                   [--chain <ca.pem>] [--alg RS256] --out <file.msf>\n"
       << "\n"
-      << "  Verify:  Rubidium --verify <file.msf> [--trust <ca.pem>]\n";
+      << "  Verify:  " PRODUCT_NAME " --verify <file.msf> [--trust <ca.pem>]\n"
+      << "\n"
+      << "  Convert: " PRODUCT_NAME " --convert-msf <old.msf.json> --out <new.msf.json>\n";
 }
 
 // ---------------------------------------------------------------------------
@@ -199,6 +203,33 @@ static int DoSign (const char* sPayloadPath, const char* sKeyPath,
 }
 
 // ---------------------------------------------------------------------------
+// Convert mode -- SCHEDULED FOR DELETION ON OR AFTER MARCH 31, 2027, with the
+// --convert-msf option below and everything listed at the top of MsfConvert.h.
+// ---------------------------------------------------------------------------
+
+static int DoConvert (const char* sInPath, const char* sOutPath)
+{
+   int         nResult = 1;
+   std::string sInput  = ReadFile (sInPath);
+   std::string sOutput;
+
+   if (sInput.empty ())
+      std::cerr << "Error: cannot read file: " << sInPath << "\n";
+   else if (MSF_CONVERT::Convert (sInput, sInPath, sOutput))
+   {
+      if (!WriteFile (sOutPath, sOutput))
+         std::cerr << "Error: cannot write output file: " << sOutPath << "\n";
+      else
+      {
+         std::cout << "\nWrote " << sOutPath << " (" << sOutput.size () << " bytes)\n";
+         nResult = 0;
+      }
+   }
+
+   return nResult;
+}
+
+// ---------------------------------------------------------------------------
 // Public entry points
 // ---------------------------------------------------------------------------
 
@@ -208,7 +239,7 @@ bool MSF_CLI::IsCommand (int nArgc, char** aArgv)
 
    for (int i = 1; i < nArgc  &&  !bResult; ++i)
    {
-      if (strcmp (aArgv[i], "--sign") == 0  ||  strcmp (aArgv[i], "--verify") == 0)
+      if (strcmp (aArgv[i], "--sign") == 0  ||  strcmp (aArgv[i], "--verify") == 0  ||  strcmp (aArgv[i], "--convert-msf") == 0)
          bResult = true;
    }
 
@@ -221,6 +252,7 @@ int MSF_CLI::Run (int nArgc, char** aArgv)
    const char* sKeyPath     = nullptr;
    const char* sOutPath     = nullptr;
    const char* sVerifyPath  = nullptr;
+   const char* sConvertPath = nullptr;
    std::string sAlgorithm   = "RS256";
    std::vector<const char*> aCertPath;
    std::vector<const char*> aTrustPath;
@@ -233,6 +265,8 @@ int MSF_CLI::Run (int nArgc, char** aArgv)
          bSign = true;
       else if (strcmp (aArgv[i], "--verify") == 0  &&  i + 1 < nArgc)
          sVerifyPath = aArgv[++i];
+      else if (strcmp (aArgv[i], "--convert-msf") == 0  &&  i + 1 < nArgc)
+         sConvertPath = aArgv[++i];
       else if (strcmp (aArgv[i], "--trust") == 0  &&  i + 1 < nArgc)
          aTrustPath.push_back (aArgv[++i]);
       else if (strcmp (aArgv[i], "--payload") == 0  &&  i + 1 < nArgc)
@@ -260,6 +294,10 @@ int MSF_CLI::Run (int nArgc, char** aArgv)
       PrintUsage ();
    else if (sVerifyPath)
       nResult = DoVerify (sVerifyPath, aTrustPath);
+   else if (sConvertPath  &&  !sOutPath)
+      PrintUsage ();
+   else if (sConvertPath)
+      nResult = DoConvert (sConvertPath, sOutPath);
    else if (!bSign  ||  !sPayloadPath  ||  !sKeyPath  ||  aCertPath.empty ()  ||  !sOutPath)
       PrintUsage ();
    else

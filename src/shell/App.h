@@ -86,6 +86,14 @@ namespace RUBIDIUM
       void  MovementSpeedPosition (int nPosition);
       float MovementScale ()        const;
 
+      // === The user's presentation defaults (Settings "Save as my defaults")
+      //
+      // Persisted under "defaults" in settings.json (ambient, spread, timescale,
+      // trail_length) and handed to the engine at startup and on save. A value
+      // the user never saved is absent, so the engine uses its built-in default.
+      SNEEZE::ENGINE::USER_DEFAULT User_Default () const;
+      void                         User_Default (const SNEEZE::ENGINE::USER_DEFAULT& Default);
+
       // === Accessors
       std::string const & sHomePath ()   const &;
       std::string const & sFontFamily () const &;

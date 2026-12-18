@@ -7,6 +7,10 @@ alwaysApply: true
 
 > **This file is the project's shared knowledge base.** Any developer or AI assistant who clones this repository inherits this file as their starting context. It is not a sequential log — it does not record session history or append dated entries. It describes what the project *is right now*: architecture, codebase structure, dependencies, build decisions and their rationale, conventions, and roadmap status. Update sections in place as the project evolves. Session-level notes belong in session log files, not here.
 
+## SCHEDULED DELETIONS (check the date at the start of every session)
+
+- **On or after March 31, 2027: delete `--convert-msf`** (Dean): `src/cli/MsfConvert.h/.cpp` (`MSF_CONVERT`), the option, usage line and Convert mode in `src/cli/MsfCli.cpp/.h`, and the files' build entries. It goes together with the engine's `SNEEZE::Msf_Convert` (listed in the engine's `project.mdc`). Each place carries a `SCHEDULED FOR DELETION ON OR AFTER MARCH 31, 2027` comment. Remind Dean when the date has passed; delete only when he says so.
+
 ## Overview
 
 **Rubidium** is the metaverse browser application — the single `.exe` the user runs. Analogous to Chromium in the web browser world. It is built on top of the **Sneeze** engine, which provides the rendering, compute, sandboxing, and networking abstractions. Rubidium is responsible for everything the user directly interacts with: the application window, chrome (URL bar, menus, toolbars), and `main()`. All C++ application code lives in `namespace RUBIDIUM`.
@@ -192,7 +196,8 @@ Rubidium/
 │   ├── build-linux.sh     Linux entry point
 │   ├── build-macos.sh     macOS entry point
 │   ├── build-windows.ps1  Windows entry point
-│   └── ci-windows.ps1     Jenkins CI entry point (clones Sneeze, builds everything)
+│   ├── ci-windows.ps1     Jenkins CI entry (builds Rubidium; also builds Sneeze unless SKIP_SNEEZE_BUILD=1)
+│   └── jenkins-sneeze-rubidium.bat  Jenkins step: build Rubidium against the existing sibling Sneeze directory (does not clone or build Sneeze)
 ├── android/               Android build assets
 ├── ios/                   iOS build assets
 ├── macos/                 macOS build assets
@@ -424,11 +429,15 @@ Rubidium uses a split CI strategy:
 
 **Why Jenkins for Windows?** Sneeze CI currently has no Windows build job. The GitHub Actions approach used by other platforms (download pre-built Sneeze libs as artifacts) doesn't work for Windows. A dedicated Jenkins server with persistent workspace lets Sneeze's 15-dep build (~60 min first time) stay stamp-cached across runs — subsequent builds only rebuild changed deps and recompile Rubidium.
 
-**Jenkins setup:** Freestyle job with GitHub plugin for SCM polling. Single build step:
+**Jenkins setup:** Freestyle job. Workspace `C:\j\ga`. Git SCM checks Rubidium out into `%WORKSPACE%\Rubidium`. This step does not bind `SNEEZE_CI_SSH_KEY`. Single build step:
+
 ```
-powershell -ExecutionPolicy Bypass -File scripts\ci-windows.ps1
+call "%WORKSPACE%\Rubidium\scripts\jenkins-sneeze-rubidium.bat"
 ```
-The `ci-windows.ps1` script clones/updates Sneeze, builds everything via the existing `build-windows.ps1` scripts, and generates the NSIS installer.
+
+The engine directory is `%WORKSPACE%\Sneeze` (`C:\j\ga\Sneeze` on the agent), next to Rubidium, Artemis, and Gezundheit. The Sneeze Jenkins job is moved to that directory; this step does not clone or build it and does not use `SNEEZE_CI_SSH_KEY`. The bat sets `SNEEZE_DIR` to `%WORKSPACE%\Sneeze`, `SKIP_SNEEZE_SYNC=1`, and `SKIP_SNEEZE_BUILD=1`, then runs `ci-windows.ps1`. Rubidium fails if that directory has no `Sneeze.lib`. The Sneeze job is what updates and builds that tree.
+
+Calling `ci-windows.ps1` directly (no bat) still fetches `../Sneeze` and runs `build-windows.ps1 -All -Sync` before Rubidium. `jenkins-server3.bat` and `jenkins-build-only.bat` use that direct path.
 
 **Jenkins prerequisites:** Visual Studio 2022, CMake 3.24+, Git, Rust/Cargo, Python 3, Go, NASM, NSIS. The agent must run in a "Developer PowerShell for VS 2022" environment. Environment variable `SNEEZE_REPO_URL` must point to the Sneeze Git clone URL.
 

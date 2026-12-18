@@ -886,6 +886,12 @@ public:
       const Uint32 nSdlFlags = SDL_INIT_VIDEO;
 #endif
 
+      Config.bGuides_Body  = jSettings["developer"]["guides"]["body"];
+      Config.bGuides_Orbit = jSettings["developer"]["guides"]["orbit"];
+      Config.bLabels_Body  = jSettings["developer"]["labels"]["body"];
+      Config.bMovement     = jSettings["developer"]["movement"];
+      Config.Default       = m_pApp->User_Default ();
+
       if (SDL_Init (nSdlFlags))
       {
          OnAfterSDLInit (m_pApp->Logger ());

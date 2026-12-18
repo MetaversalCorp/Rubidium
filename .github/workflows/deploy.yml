@@ -89,7 +89,7 @@ jobs:
         run: |
           set -euo pipefail
           REPO="${{ github.repository }}"
-          REQUIRED_ARTIFACTS="rubidium-linux-x64 rubidium-macos-universal-dmg"
+          REQUIRED_ARTIFACTS="rubidium-linux-x64 rubidium-macos-universal-dmg rubidium-android-apk rubidium-quest-apk"
 
           run_has_all_artifacts() {
             local rid="$1"
@@ -250,11 +250,53 @@ jobs:
           echo "Uploading to CDN:"
           find "${STAGING_DIR}/rubidium" -type f -print | sort
 
-          DEPLOY_PATH="$(printf '%s' "${DEPLOY_PATH:-}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
-          if [ -z "$DEPLOY_PATH" ] || [ "$DEPLOY_PATH" = "/" ]
+          # DEPLOY_HOST may be a bare name or an sftp://user@host:port/path URL.
+          # scp reads "user@sftp://host:." as hostname "sftp".
+          RAW_HOST="$(printf '%s' "$DEPLOY_HOST" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+          RAW_HOST="${RAW_HOST#sftp://}"
+          RAW_HOST="${RAW_HOST#ssh://}"
+          RAW_HOST="${RAW_HOST%/}"
+          if [[ "$RAW_HOST" == *"@"* ]]
           then
-            echo "DEPLOY_PATH empty or '/' — using '.' (SFTP login root)."
-            DEPLOY_PATH="."
+            URL_USER="${RAW_HOST%%@*}"
+            RAW_HOST="${RAW_HOST#*@}"
+            if [ -n "$URL_USER" ]
+            then
+              DEPLOY_USER="$URL_USER"
+            fi
+          fi
+          URL_PATH=""
+          if [[ "$RAW_HOST" == */* ]]
+          then
+            URL_PATH="${RAW_HOST#*/}"
+            RAW_HOST="${RAW_HOST%%/*}"
+          fi
+          if [[ "$RAW_HOST" == *:* ]]
+          then
+            URL_PORT="${RAW_HOST##*:}"
+            RAW_HOST="${RAW_HOST%%:*}"
+            if [ -z "${DEPLOY_PORT:-}" ] && [[ "$URL_PORT" =~ ^[0-9]+$ ]]
+            then
+              DEPLOY_PORT="$URL_PORT"
+            fi
+          fi
+          DEPLOY_HOST="$RAW_HOST"
+          if [ -z "$DEPLOY_HOST" ] || [ "$DEPLOY_HOST" = "sftp" ]
+          then
+            echo "::error::DEPLOY_HOST must be the SFTP server name, not the sftp scheme."
+            exit 1
+          fi
+          echo "Remote host: ${DEPLOY_HOST}"
+
+          DEPLOY_PATH="$(printf '%s' "${DEPLOY_PATH:-}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+          if [ -z "$DEPLOY_PATH" ] && [ -n "$URL_PATH" ]
+          then
+            DEPLOY_PATH="$URL_PATH"
+          fi
+          if [ -z "$DEPLOY_PATH" ] || [ "$DEPLOY_PATH" = "." ]
+          then
+            echo "DEPLOY_PATH empty — using / (SFTP login directory)."
+            DEPLOY_PATH="/"
           fi
           echo "Remote path: ${DEPLOY_PATH}"
 

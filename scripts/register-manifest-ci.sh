@@ -38,7 +38,7 @@ ARTIFACT_ROOT="$ROOT/_manifest-artifacts"
 rm -rf "$ARTIFACT_ROOT"
 mkdir -p "$ARTIFACT_ROOT"
 
-for SPEC in rubidium-linux-x64 rubidium-macos-universal-dmg
+for SPEC in rubidium-linux-x64 rubidium-macos-universal-dmg rubidium-android-apk rubidium-quest-apk
 do
    mkdir -p "$ARTIFACT_ROOT/$SPEC"
    if gh run download "$RUN_ID" --repo "$REPO" -n "$SPEC" -D "$ARTIFACT_ROOT/$SPEC"

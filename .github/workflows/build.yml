@@ -68,6 +68,12 @@ jobs:
     outputs:
       run_id: ${{ steps.find.outputs.run_id }}
       branch: ${{ steps.find.outputs.branch }}
+      linux_run_id: ${{ steps.find.outputs.linux_run_id }}
+      macos_run_id: ${{ steps.find.outputs.macos_run_id }}
+      android_run_id: ${{ steps.find.outputs.android_run_id }}
+      linux_sha: ${{ steps.find.outputs.linux_sha }}
+      macos_sha: ${{ steps.find.outputs.macos_sha }}
+      android_sha: ${{ steps.find.outputs.android_sha }}
     steps:
       - name: Find latest Sneeze run with artifacts
         id: find
@@ -87,7 +93,7 @@ jobs:
           fi
 
           BRANCH="${GITHUB_HEAD_REF:-${GITHUB_REF_NAME}}"
-          log "::group::find-sneeze (revision 2026-06-01 — always latest main artifacts)"
+          log "::group::find-sneeze (latest main run; a failed latest Sneeze build fails Rubidium)"
           log "Rubidium branch: $BRANCH (Sneeze artifacts always from main)"
           log "GITHUB_RUN_ID=${GITHUB_RUN_ID:-?}  GITHUB_SHA=${GITHUB_SHA:-?}"
           log "SNEEZE_REPO=${{ env.SNEEZE_REPO }}"
@@ -324,36 +330,133 @@ jobs:
             return 0
           }
 
-          MANUAL_RUN_ID="${{ github.event.inputs.sneeze_run_id }}"
-          RUN_ID=""
-          # Both repos auto-build main on every update — always take the newest
-          # successful Sneeze CI artifact set from main, not a feature branch.
-          SNEEZE_BRANCH="main"
+          # Sneeze publishes Linux and macOS from separate workflows. Android
+          # libs come from the Android job on that same Build Linux run.
+          has_artifact() {
+            local rid="$1"
+            local want="$2"
+            local names
+            names=$(gh api "repos/${{ env.SNEEZE_REPO }}/actions/runs/${rid}/artifacts?per_page=100" --jq '.artifacts[].name' 2>/dev/null || true)
+            echo "$names" | grep -qx "$want"
+          }
 
-          if [ -n "$MANUAL_RUN_ID" ]
-          then
-            log "Using workflow_dispatch sneeze_run_id=${MANUAL_RUN_ID}"
-            validate_run_id "$MANUAL_RUN_ID"
-            RUN_ID="$MANUAL_RUN_ID"
-          else
-            RUN_ID=""
-            log "Selecting latest qualifying Sneeze CI run on main..."
-            if find_run "main" > /tmp/sneeze_run_id.txt
+          # Newest run of one Sneeze workflow on main. Does not walk back to an
+          # older success. Prints "id status conclusion url" on stdout.
+          latest_workflow_run() {
+            local workflow="$1"
+            local body line
+            if ! body=$(gh api "repos/${{ env.SNEEZE_REPO }}/actions/workflows/${workflow}/runs?branch=main&per_page=8&exclude_pull_requests=true" 2>&1)
             then
-              RUN_ID=$(tr -d '\r\n' < /tmp/sneeze_run_id.txt)
-            fi
-            rm -f /tmp/sneeze_run_id.txt
-            if ! [[ "$RUN_ID" =~ ^[0-9]+$ ]]
-            then
-              echo "::error::No qualifying Sneeze CI run on main. Re-run Sneeze Build on main, or set workflow_dispatch sneeze_run_id to a specific run. See find-sneeze log above."
-              log "::endgroup::"
+              log "$body"
+              echo "::error::Cannot list Sneeze ${workflow} runs. Check SNEEZE_TOKEN." >&2
               exit 1
             fi
-            log "Selected Sneeze run_id=${RUN_ID} (latest artifacts on main)"
-          fi
+            line=$(echo "$body" | jq -r '[.workflow_runs[] | select(.event != "pull_request")][0] | "\(.id) \(.status) \(.conclusion // "none") \(.html_url)"')
+            if [ -z "$line" ] || [ "$line" = "null" ] || [[ "$line" != [0-9]* ]]
+            then
+              echo "::error::No Sneeze ${workflow} runs on main." >&2
+              exit 1
+            fi
+            printf '%s\n' "$line"
+          }
 
-          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
-          echo "branch=$SNEEZE_BRANCH" >> "$GITHUB_OUTPUT"
+          # Require the newest run to have succeeded and to still hold artifact.
+          # Prints the run id. Exits the job otherwise.
+          require_latest_artifact() {
+            local workflow="$1"
+            local artifact="$2"
+            local rid status conclusion url
+            read -r rid status conclusion url <<< "$(latest_workflow_run "$workflow")"
+            log "Latest ${workflow}: run ${rid} status=${status} conclusion=${conclusion}"
+            log "  ${url}"
+            if [ "$conclusion" != "success" ]
+            then
+              echo "::error::Latest Sneeze ${workflow} run ${rid} is ${status}/${conclusion}, not success. ${url}" >&2
+              exit 1
+            fi
+            if ! has_artifact "$rid" "$artifact"
+            then
+              echo "::error::Latest Sneeze ${workflow} run ${rid} succeeded but is missing ${artifact}. ${url}" >&2
+              exit 1
+            fi
+            printf '%s\n' "$rid"
+          }
+
+          run_sha() {
+            gh api "repos/${{ env.SNEEZE_REPO }}/actions/runs/$1" --jq .head_sha
+          }
+
+          LINUX_RUN=""
+          MACOS_RUN=""
+          ANDROID_RUN=""
+          MANUAL_RUN_ID="${{ github.event.inputs.sneeze_run_id }}"
+          if [ -n "$MANUAL_RUN_ID" ]
+          then
+            log "workflow_dispatch sneeze_run_id=${MANUAL_RUN_ID}"
+            MANUAL_CONCLUSION=$(gh api "repos/${{ env.SNEEZE_REPO }}/actions/runs/${MANUAL_RUN_ID}" --jq '.conclusion // "none"')
+            if [ "$MANUAL_CONCLUSION" != "success" ]
+            then
+              echo "::error::sneeze_run_id ${MANUAL_RUN_ID} concluded ${MANUAL_CONCLUSION}, not success." >&2
+              exit 1
+            fi
+            if has_artifact "$MANUAL_RUN_ID" linux-libs
+            then
+              LINUX_RUN="$MANUAL_RUN_ID"
+            fi
+            if has_artifact "$MANUAL_RUN_ID" macos-libs
+            then
+              MACOS_RUN="$MANUAL_RUN_ID"
+            fi
+            if has_artifact "$MANUAL_RUN_ID" android-libs
+            then
+              ANDROID_RUN="$MANUAL_RUN_ID"
+            fi
+          fi
+          if [ -z "$LINUX_RUN" ]
+          then
+            log "Requiring the latest Sneeze Build Linux run to have succeeded with linux-libs..."
+            LINUX_RUN=$(require_latest_artifact build-linux.yml linux-libs | tail -n 1)
+          fi
+          if [ -z "$MACOS_RUN" ]
+          then
+            log "Requiring the latest Sneeze Build macOS run to have succeeded with macos-libs..."
+            MACOS_RUN=$(require_latest_artifact build-macos.yml macos-libs | tail -n 1)
+          fi
+          if [ -z "$ANDROID_RUN" ]
+          then
+            log "Checking android-libs on the same latest Build Linux run ${LINUX_RUN}..."
+            if has_artifact "$LINUX_RUN" android-libs
+            then
+              ANDROID_RUN="$LINUX_RUN"
+            fi
+          fi
+          if ! [[ "$LINUX_RUN" =~ ^[0-9]+$ ]] || ! [[ "$MACOS_RUN" =~ ^[0-9]+$ ]]
+          then
+            echo "::error::Need a Sneeze Build Linux run with linux-libs and a Build macOS run with macos-libs on main."
+            log "::endgroup::"
+            exit 1
+          fi
+          LINUX_SHA=$(run_sha "$LINUX_RUN")
+          MACOS_SHA=$(run_sha "$MACOS_RUN")
+          log "linux run ${LINUX_RUN} sha ${LINUX_SHA}"
+          log "macos run ${MACOS_RUN} sha ${MACOS_SHA}"
+          echo "run_id=$LINUX_RUN" >> "$GITHUB_OUTPUT"
+          echo "linux_run_id=$LINUX_RUN" >> "$GITHUB_OUTPUT"
+          echo "macos_run_id=$MACOS_RUN" >> "$GITHUB_OUTPUT"
+          echo "linux_sha=$LINUX_SHA" >> "$GITHUB_OUTPUT"
+          echo "macos_sha=$MACOS_SHA" >> "$GITHUB_OUTPUT"
+          echo "branch=main" >> "$GITHUB_OUTPUT"
+          if [[ "$ANDROID_RUN" =~ ^[0-9]+$ ]]
+          then
+            ANDROID_SHA=$(run_sha "$ANDROID_RUN")
+            log "android run ${ANDROID_RUN} sha ${ANDROID_SHA}"
+            echo "android_run_id=$ANDROID_RUN" >> "$GITHUB_OUTPUT"
+            echo "android_sha=$ANDROID_SHA" >> "$GITHUB_OUTPUT"
+          else
+            log "No android-libs on main yet. Android and Quest will be skipped."
+            echo "android_run_id=" >> "$GITHUB_OUTPUT"
+            echo "android_sha=" >> "$GITHUB_OUTPUT"
+          fi
           log "::endgroup::"
 
   # ---------------------------------------------------------------------------
@@ -370,17 +473,17 @@ jobs:
             cmake-args: "-DSDL_STATIC=ON -DSDL_SHARED=OFF"
             system-deps: "libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libwayland-dev libxkbcommon-dev libdrm-dev libgbm-dev libasound2-dev libpulse-dev libibus-1.0-dev ninja-build"
           - platform: macos
-            runs-on: macos-14
+            runs-on: macos-15
             cmake-args: "-DSDL_STATIC=ON -DSDL_SHARED=OFF -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0"
           # - platform: ios
-          #   runs-on: macos-14
+          #   runs-on: macos-15
           #   cmake-args: "-DSDL_STATIC=ON -DSDL_SHARED=OFF -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0"
-          # - platform: android
-          #   runs-on: ubuntu-22.04
-          #   cmake-args: "-DSDL_STATIC=OFF -DSDL_SHARED=ON -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26"
-          #   setup-ndk: true
-          #   system-deps: "ninja-build"
-          # Quest reuses the android sdl3 artifact — disabled with android for now.
+          - platform: android
+            runs-on: ubuntu-22.04
+            cmake-args: "-DSDL_STATIC=OFF -DSDL_SHARED=ON -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26"
+            setup-ndk: true
+            system-deps: "ninja-build"
+          # Quest reuses the android sdl3 artifact.
     runs-on: ${{ matrix.runs-on }}
     env:
       SDL3_TAG: release-3.2.12
@@ -451,7 +554,7 @@ jobs:
   # ---------------------------------------------------------------------------
 
   linux:
-    needs: [find-sneeze, sdl3]
+    needs: find-sneeze
     if: needs.find-sneeze.outputs.run_id != ''
     runs-on: ubuntu-22.04
     env:
@@ -482,7 +585,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: ${{ env.SNEEZE_REPO }}
-          ref: ${{ needs.find-sneeze.outputs.branch }}
+          ref: ${{ needs.find-sneeze.outputs.linux_sha }}
           path: Sneeze
           token: ${{ secrets.SNEEZE_TOKEN }}
 
@@ -490,16 +593,28 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           repository: ${{ env.SNEEZE_REPO }}
-          run-id: ${{ needs.find-sneeze.outputs.run_id }}
+          run-id: ${{ needs.find-sneeze.outputs.linux_run_id }}
           name: linux-libs
           path: sneeze-libs
           github-token: ${{ secrets.SNEEZE_TOKEN }}
 
       - name: Download SDL3
-        uses: actions/download-artifact@v4
-        with:
-          name: sdl3-linux
-          path: sdl3-install
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 40)
+          do
+            if gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n sdl3-linux -D sdl3-install
+            then
+              exit 0
+            fi
+            echo "waiting for sdl3-linux ($attempt)"
+            rm -rf sdl3-install
+            sleep 15
+          done
+          echo "::error::Timed out waiting for sdl3-linux"
+          exit 1
 
       - name: Arrange Sneeze libs
         run: |
@@ -552,9 +667,9 @@ jobs:
   # ---------------------------------------------------------------------------
 
   macos:
-    needs: [find-sneeze, sdl3]
-    if: needs.find-sneeze.outputs.run_id != ''
-    runs-on: macos-14
+    needs: find-sneeze
+    if: needs.find-sneeze.outputs.macos_run_id != ''
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
 
@@ -562,7 +677,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: ${{ env.SNEEZE_REPO }}
-          ref: ${{ needs.find-sneeze.outputs.branch }}
+          ref: ${{ needs.find-sneeze.outputs.macos_sha }}
           path: Sneeze
           token: ${{ secrets.SNEEZE_TOKEN }}
 
@@ -573,16 +688,28 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           repository: ${{ env.SNEEZE_REPO }}
-          run-id: ${{ needs.find-sneeze.outputs.run_id }}
+          run-id: ${{ needs.find-sneeze.outputs.macos_run_id }}
           name: macos-libs
           path: sneeze-libs
           github-token: ${{ secrets.SNEEZE_TOKEN }}
 
       - name: Download SDL3
-        uses: actions/download-artifact@v4
-        with:
-          name: sdl3-macos
-          path: sdl3-install
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 80)
+          do
+            if gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n sdl3-macos -D sdl3-install
+            then
+              exit 0
+            fi
+            echo "waiting for sdl3-macos ($attempt)"
+            rm -rf sdl3-install
+            sleep 30
+          done
+          echo "::error::Timed out waiting for sdl3-macos"
+          exit 1
 
       - name: Arrange Sneeze libs
         run: |
@@ -869,7 +996,7 @@ jobs:
       # binary reaches Sneeze paths init before we kill it. Renderer init
       # depends on GPU availability on the runner and is not required to
       # pass — the marker below is the last log line before halogen /
-      # Filament Metal kicks in, which can panic on the macos-14 runner's
+      # Filament Metal kicks in, which can panic on the macos-15 runner's
       # Apple Paravirtual GPU.
       - name: Smoke test Rubidium.app
         continue-on-error: true
@@ -911,7 +1038,7 @@ jobs:
   ios:
     if: false
     needs: [find-sneeze, sdl3]
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
 
@@ -991,8 +1118,8 @@ jobs:
   # ---------------------------------------------------------------------------
 
   android:
-    if: false
-    needs: [find-sneeze, sdl3]
+    needs: find-sneeze
+    if: needs.find-sneeze.outputs.android_run_id != ''
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -1021,7 +1148,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: ${{ env.SNEEZE_REPO }}
-          ref: ${{ needs.find-sneeze.outputs.branch }}
+          ref: ${{ needs.find-sneeze.outputs.android_sha }}
           path: Sneeze
           token: ${{ secrets.SNEEZE_TOKEN }}
 
@@ -1029,22 +1156,34 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           repository: ${{ env.SNEEZE_REPO }}
-          run-id: ${{ needs.find-sneeze.outputs.run_id }}
+          run-id: ${{ needs.find-sneeze.outputs.android_run_id }}
           name: android-libs
           path: sneeze-libs
           github-token: ${{ secrets.SNEEZE_TOKEN }}
 
       - name: Download SDL3
-        uses: actions/download-artifact@v4
-        with:
-          name: sdl3-android
-          path: sdl3-install
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 40)
+          do
+            if gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n sdl3-android -D sdl3-install
+            then
+              exit 0
+            fi
+            echo "waiting for sdl3-android ($attempt)"
+            rm -rf sdl3-install
+            sleep 15
+          done
+          echo "::error::Timed out waiting for sdl3-android"
+          exit 1
 
       - name: Download host glslang
         uses: actions/download-artifact@v4
         with:
           repository: ${{ env.SNEEZE_REPO }}
-          run-id: ${{ needs.find-sneeze.outputs.run_id }}
+          run-id: ${{ needs.find-sneeze.outputs.linux_run_id }}
           name: linux-glslang
           path: host-glslang
           github-token: ${{ secrets.SNEEZE_TOKEN }}
@@ -1096,7 +1235,13 @@ jobs:
           mkdir -p build/runtime-libs
           cp build/install/release/bin/libRubidium.so build/runtime-libs/libmain.so
           cp sdl3-install/lib/libSDL3.so build/runtime-libs/
-          cp Sneeze/libs-android/Wasmtime/install/lib/libwasmtime.so build/runtime-libs/
+          # Android Wasmtime installs as libwasmtime.a and is linked into
+          # libRubidium.so. Package a shared lib only when one was produced.
+          if [ -f Sneeze/libs-android/Wasmtime/install/lib/libwasmtime.so ]; then
+            cp Sneeze/libs-android/Wasmtime/install/lib/libwasmtime.so build/runtime-libs/
+          else
+            echo "Wasmtime is static; not packaging libwasmtime.so"
+          fi
           # libanari.so is the ANARI core; libanari_library_halogen.so dlopens
           # it at runtime. Without it the APK installs but the activity dies at
           # startup with: dlopen failed: library "libanari.so" not found.
@@ -1123,8 +1268,8 @@ jobs:
   # ---------------------------------------------------------------------------
 
   quest:
-    if: false
-    needs: [find-sneeze, sdl3]
+    needs: find-sneeze
+    if: needs.find-sneeze.outputs.android_run_id != ''
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -1153,7 +1298,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: ${{ env.SNEEZE_REPO }}
-          ref: ${{ needs.find-sneeze.outputs.branch }}
+          ref: ${{ needs.find-sneeze.outputs.android_sha }}
           path: Sneeze
           token: ${{ secrets.SNEEZE_TOKEN }}
 
@@ -1161,23 +1306,34 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           repository: ${{ env.SNEEZE_REPO }}
-          run-id: ${{ needs.find-sneeze.outputs.run_id }}
+          run-id: ${{ needs.find-sneeze.outputs.android_run_id }}
           name: android-libs
           path: sneeze-libs
           github-token: ${{ secrets.SNEEZE_TOKEN }}
 
       - name: Download SDL3
-        # Reuse the android sdl3 artifact — see note in the sdl3: matrix.
-        uses: actions/download-artifact@v4
-        with:
-          name: sdl3-android
-          path: sdl3-install
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 40)
+          do
+            if gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n sdl3-android -D sdl3-install
+            then
+              exit 0
+            fi
+            echo "waiting for sdl3-android ($attempt)"
+            rm -rf sdl3-install
+            sleep 15
+          done
+          echo "::error::Timed out waiting for sdl3-android"
+          exit 1
 
       - name: Download host glslang
         uses: actions/download-artifact@v4
         with:
           repository: ${{ env.SNEEZE_REPO }}
-          run-id: ${{ needs.find-sneeze.outputs.run_id }}
+          run-id: ${{ needs.find-sneeze.outputs.linux_run_id }}
           name: linux-glslang
           path: host-glslang
           github-token: ${{ secrets.SNEEZE_TOKEN }}
@@ -1231,7 +1387,13 @@ jobs:
           mkdir -p build/runtime-libs
           cp build/install/release/bin/libRubidium.so build/runtime-libs/libmain.so
           cp sdl3-install/lib/libSDL3.so build/runtime-libs/
-          cp Sneeze/libs-android/Wasmtime/install/lib/libwasmtime.so build/runtime-libs/
+          # Android Wasmtime installs as libwasmtime.a and is linked into
+          # libRubidium.so. Package a shared lib only when one was produced.
+          if [ -f Sneeze/libs-android/Wasmtime/install/lib/libwasmtime.so ]; then
+            cp Sneeze/libs-android/Wasmtime/install/lib/libwasmtime.so build/runtime-libs/
+          else
+            echo "Wasmtime is static; not packaging libwasmtime.so"
+          fi
           cp Sneeze/libs-android/ANARI-SDK/install/lib/libanari.so build/runtime-libs/
           cp Sneeze/libs-android/Halogen/install/lib/libanari_library_halogen.so build/runtime-libs/
           LIBCXX_SO=$(find "$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt" \
@@ -1252,7 +1414,6 @@ jobs:
   # ---------------------------------------------------------------------------
 
   apk-android:
-    if: false
     needs: android
     runs-on: ubuntu-22.04
     env:
@@ -1355,7 +1516,6 @@ jobs:
           retention-days: 7
 
   apk-quest:
-    if: false
     needs: quest
     runs-on: ubuntu-22.04
     env:
