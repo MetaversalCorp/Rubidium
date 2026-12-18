@@ -902,8 +902,6 @@ public:
 
          m_pSneeze = new SNEEZE::ENGINE (m_pApp);
 
-         Config.bBoundingBox = jSettings["developer"]["boundingbox"];
-
          if (m_pSneeze->Initialize (Config))
          {
             RubidiumRmlSystem_Install (m_pApp->Logger ());
