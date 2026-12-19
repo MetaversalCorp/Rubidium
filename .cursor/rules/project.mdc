@@ -17,11 +17,11 @@ alwaysApply: true
 
 The GitHub repository is **public**. Source files remain proprietary: every `.h` / `.cpp` carries `// Copyright 2026 Metaversal Corporation. All rights reserved.` There is no `LICENSE` file and no grant to modify or redistribute. The `NOTICE` file credits Sneeze (Apache 2.0) and SDL3 (zlib).
 
-### Relationship to Artemis
+### Derived products
 
-**Rubidium** is the public upstream application core (Chromium / VS Code in this split). Metaversal's **Artemis** is a private branded derivative (Edge / Cursor): different product strings, installer identity, and extra features. Artemis keeps `RUBIDIUM::` and the shared file layout so it can periodically `git fetch` this repository and `git merge`. Shared work lands here first. Artemis-only work is never merged back.
+**Rubidium** is an upstream application core (Chromium / VS Code in this split). A derived product (Edge / Cursor) can carry different product strings, installer identity, and extra features while keeping `RUBIDIUM::` and the shared file layout, so it can periodically `git fetch` this repository and `git merge`. Shared work lands here first. This repository never names or depends on a derived product.
 
-**Branding overlay (`branding/`):** Product identity is isolated so Artemis does not fork chrome/build files. The overlay is:
+**Branding overlay (`branding/`):** Product identity is isolated so a derived product does not fork chrome/build files. The overlay is:
 
 | File | Who reads it |
 |------|----------------|
@@ -31,7 +31,7 @@ The GitHub repository is **public**. Source files remain proprietary: every `.h`
 
 Call sites use `PRODUCT_NAME`, `PRODUCT_HOME_URL`, `PRODUCT_CDN_URL`, `PRODUCT_APPDATA_DIR`, `PRODUCT_WINDOW_CLASS`, `PRODUCT_MUTEX`, `OUTPUT_NAME`, CPack/NSIS strings, and macOS bundle id — not string literals. CMake target names stay `Rubidium` / `RubidiumSetup`; only the on-disk binary name changes (`OUTPUT_NAME` / `$(ProductName)`).
 
-Artemis replaces `branding/Product.cmake` and `branding/Brand.props` (and logos/LICENSE/README as needed). It does **not** rename `namespace RUBIDIUM`, include guards, or source paths.
+A derived product replaces `branding/Product.cmake` and `branding/Brand.props` (and logos/LICENSE/README as needed). It does **not** rename `namespace RUBIDIUM`, include guards, or source paths.
 
 **Not in the hook (known overlay exceptions):** Android Java package `com.rp1.Rubidium` and the JNI export `Java_com_rp1_Rubidium_MainActivity_*` (renaming those requires a matching Java folder). `pkg/macos/Rubidium.entitlements` filename. README/NOTICE/LICENSE prose.
 
@@ -78,7 +78,7 @@ The MBE relies on six industry-adopted open standards that abstract the underlyi
 
 ```
 Rubidium/
-├── branding/              Product identity overlay (Artemis replaces Product.cmake + Brand.props)
+├── branding/              Product identity overlay (a derived product replaces Product.cmake + Brand.props)
 │   ├── Product.cmake      CMake + generated Brand.h source of truth
 │   ├── Brand.h.in         C++ PRODUCT_* template
 │   ├── Brand.props        MSVC TargetName (keep in sync with Product.cmake)
@@ -420,7 +420,7 @@ Rubidium uses a split CI strategy:
 call "%WORKSPACE%\Rubidium\scripts\jenkins-sneeze-rubidium.bat"
 ```
 
-The engine directory is `%WORKSPACE%\Sneeze` (`C:\j\ga\Sneeze` on the agent), next to Rubidium, Artemis, and Gezundheit. The Sneeze Jenkins job is moved to that directory; this step does not clone or build it and does not use `SNEEZE_CI_SSH_KEY`. The bat sets `SNEEZE_DIR` to `%WORKSPACE%\Sneeze`, `SKIP_SNEEZE_SYNC=1`, and `SKIP_SNEEZE_BUILD=1`, then runs `ci-windows.ps1`. Rubidium fails if that directory has no `Sneeze.lib`. The Sneeze job is what updates and builds that tree.
+The engine directory is `%WORKSPACE%\Sneeze` (`C:\j\ga\Sneeze` on the agent), next to Rubidium. The Sneeze Jenkins job is moved to that directory; this step does not clone or build it and does not use `SNEEZE_CI_SSH_KEY`. The bat sets `SNEEZE_DIR` to `%WORKSPACE%\Sneeze`, `SKIP_SNEEZE_SYNC=1`, and `SKIP_SNEEZE_BUILD=1`, then runs `ci-windows.ps1`. Rubidium fails if that directory has no `Sneeze.lib`. The Sneeze job is what updates and builds that tree.
 
 Calling `ci-windows.ps1` directly (no bat) still fetches `../Sneeze` and runs `build-windows.ps1 -All -Sync` before Rubidium. `jenkins-server3.bat` and `jenkins-build-only.bat` use that direct path.
 
