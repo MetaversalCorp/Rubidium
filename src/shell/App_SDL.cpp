@@ -29,6 +29,7 @@
 #include "shell/ChromeXr.h"
 #include "vps/Vps.h"
 #include <SDL3/SDL_system.h>
+#include <android/log.h>
 #include <jni.h>
 #include <fstream>
 #include <mutex>
@@ -419,6 +420,7 @@ public:
       m_pAppFrame_Active      (nullptr),
       m_pAppFrame_ActiveLast  (nullptr),
       m_bQuit                 (false),
+      m_bUserExit             (false),
       m_nPendingUpdate        (0),
       m_nReleaseNotesDeferFrames (0)
    {
@@ -495,6 +497,9 @@ public:
 
    bool EventLoop (int& nResult)
    {
+#ifdef RUBIDIUM_PLATFORM_QUEST
+      __android_log_print (ANDROID_LOG_INFO, "Rubidium", "Quest event loop running");
+#endif
       while (!m_bQuit)
       {
          bool bInputProcessedThisFrame = false;
@@ -638,7 +643,20 @@ public:
 
          SDL_Event ev;
          while (SDL_PeepEvents (&ev, 1, SDL_GETEVENT, SDL_EVENT_QUIT, SDL_EVENT_QUIT) > 0)
+         {
+#ifdef RUBIDIUM_PLATFORM_QUEST
+            // Quest destroys the Android surface when the immersive compositor
+            // takes over. SDL turns that into QUIT, and SDLActivity.finish()
+            // then drops the headset to black. The OpenXR session is the
+            // window; leave only when the user asks to exit.
+            if (m_bUserExit)
+               m_bQuit = true;
+            else
+               __android_log_print (ANDROID_LOG_INFO, "Rubidium", "Ignoring SDL quit; OpenXR session stays up");
+#else
             m_bQuit = true;
+#endif
+         }
 
          while (SDL_PeepEvents (&ev, 1, SDL_GETEVENT, SDL_EVENT_WINDOW_CLOSE_REQUESTED, SDL_EVENT_WINDOW_CLOSE_REQUESTED) > 0)
          {
@@ -969,9 +987,10 @@ public:
       Window_Create (pAppFrame_From, eSession);
    }
 
-   void Window_OnExit () override 
-   { 
-      m_bQuit = true; 
+   void Window_OnExit () override
+   {
+      m_bUserExit = true;
+      m_bQuit = true;
    }
 
    void onUpdaterAvailable (bool bAvailable) override
@@ -1044,6 +1063,7 @@ public:
    APPFRAME*                  m_pAppFrame_Active;
    APPFRAME*                  m_pAppFrame_ActiveLast;
    bool                       m_bQuit;
+   bool                       m_bUserExit;
    std::atomic<int>           m_nPendingUpdate;   // 0 none, 1 available, 2 no-update
    int                        m_nReleaseNotesDeferFrames;
 };
