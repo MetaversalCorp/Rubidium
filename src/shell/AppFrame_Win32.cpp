@@ -128,6 +128,7 @@ public:
       m_hUrlPopup (NULL),
       m_bUrlPopupOpen (false),
       m_nUrlPopupHover (-1),
+      m_bUrlPopupKeyed (false),
       m_nUrlRowHeight (0),
       m_hFontEdit (NULL),
       m_hwndSetting (NULL),
@@ -307,7 +308,7 @@ public:
       CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_WINDOW,       jSettings["developer"].value ("console", false) ? MF_CHECKED : MF_UNCHECKED);
       CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_GUIDES_ORBIT, jSettings["developer"]["guides"].value ("orbit", false) ? MF_CHECKED : MF_UNCHECKED);
       CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_GUIDES_BODY,  jSettings["developer"]["guides"].value ("body", false) ? MF_CHECKED : MF_UNCHECKED);
-      CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_LABELS_BODY,  jSettings["developer"]["labels"].value ("body", false) ? MF_CHECKED : MF_UNCHECKED);
+      CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_LABELS_BODY,  jSettings["developer"]["labels"].value ("body", true) ? MF_CHECKED : MF_UNCHECKED);
       CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_MOVEMENT,     jSettings["developer"].value ("movement", false) ? MF_CHECKED : MF_UNCHECKED);
 
       UpdateLogLevelMenu ();
@@ -947,7 +948,7 @@ public:
       m_pSneeze->GetConfig (Config);
 
       nlohmann::json& jSettings = APPNATIVE::GetInstance ()->SettingToJSON ();
-      Config.bLabels_Body = jSettings["developer"]["labels"].value ("body", false);
+      Config.bLabels_Body = jSettings["developer"]["labels"].value ("body", true);
 
       Config.bLabels_Body = !Config.bLabels_Body;
 
@@ -1617,8 +1618,9 @@ public:
       LRESULT     lResult = 0;
       std::string sUrl;
 
-      // A highlighted history row takes precedence over the typed text.
-      if (m_bUrlPopupOpen  &&  m_nUrlPopupHover >= 0  &&  m_nUrlPopupHover < static_cast<int>(m_asUrlPopup.size ()))
+      // A row chosen with the arrow keys takes precedence over the typed text;
+      // a row merely under the mouse pointer does not.
+      if (m_bUrlPopupOpen  &&  m_bUrlPopupKeyed  &&  m_nUrlPopupHover >= 0  &&  m_nUrlPopupHover < static_cast<int>(m_asUrlPopup.size ()))
       {
          sUrl = m_asUrlPopup[m_nUrlPopupHover];
          SetWindowTextA (m_hEdit, sUrl.c_str ());
@@ -1665,6 +1667,7 @@ public:
          int  nHeight = UrlPopupVisibleRows () * m_nUrlRowHeight + 2;
 
          m_nUrlPopupHover = -1;
+         m_bUrlPopupKeyed = false;
          m_bUrlPopupOpen  = true;
 
          SetWindowPos (m_hUrlPopup, HWND_TOPMOST, ptTopLeft.x, ptTopLeft.y + nGap, nWidth, nHeight,
@@ -1679,6 +1682,7 @@ public:
       {
          m_bUrlPopupOpen  = false;
          m_nUrlPopupHover = -1;
+         m_bUrlPopupKeyed = false;
 
          if (m_hUrlPopup)
             ShowWindow (m_hUrlPopup, SW_HIDE);
@@ -1710,6 +1714,7 @@ public:
             if (m_bUrlPopupOpen  &&  UrlPopupVisibleRows () > 0)
             {
                m_nUrlPopupHover = 0;
+               m_bUrlPopupKeyed = true;
                InvalidateRect (m_hUrlPopup, NULL, TRUE);
             }
          }
@@ -1728,6 +1733,7 @@ public:
                nHover = nRows - 1;
 
             m_nUrlPopupHover = nHover;
+            m_bUrlPopupKeyed = true;
             InvalidateRect (m_hUrlPopup, NULL, TRUE);
          }
       }
@@ -1794,6 +1800,7 @@ public:
       if (nRow != m_nUrlPopupHover)
       {
          m_nUrlPopupHover = nRow;
+         m_bUrlPopupKeyed = false;
          InvalidateRect (hWnd, NULL, TRUE);
 
          TRACKMOUSEEVENT TrackMouseEvent_ = { sizeof (TRACKMOUSEEVENT), TME_LEAVE, hWnd, 0 };
@@ -1846,6 +1853,7 @@ public:
       else if (pImpl  &&  message == WM_MOUSELEAVE)
       {
          pImpl->m_nUrlPopupHover = -1;
+         pImpl->m_bUrlPopupKeyed = false;
          InvalidateRect (hWnd, NULL, TRUE);
       }
       else if (pImpl  &&  message == WM_LBUTTONDOWN)
@@ -1970,6 +1978,7 @@ public:
    HWND                          m_hUrlPopup;      // owner-drawn history dropdown window
    bool                          m_bUrlPopupOpen;
    int                           m_nUrlPopupHover; // highlighted history row (-1 = none)
+   bool                          m_bUrlPopupKeyed; // highlight was chosen with the arrow keys and nothing typed since
    int                           m_nUrlRowHeight;  // pixel height of one history row
    std::vector<std::string>      m_asUrlPopup;     // history snapshot shown while open
    HFONT                         m_hFontEdit;
@@ -2121,6 +2130,8 @@ LRESULT CALLBACK APPFRAME_NATIVE::WndProc (HWND hWnd, UINT message, WPARAM wPara
                   pImpl->ShowUrlPopup ();
                else if (nNotifyCode == EN_KILLFOCUS)
                   pImpl->HideUrlPopup ();
+               else if (nNotifyCode == EN_CHANGE)
+                  pImpl->m_bUrlPopupKeyed = false;
                break;
 
             case IDM_WINDOW_PERSISTENT:
