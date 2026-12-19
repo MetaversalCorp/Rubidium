@@ -236,7 +236,7 @@ Desktop installers use CPack in `src/CMakeLists.txt` (NSIS, DMG, TGZ).
 
 Mobile / VR ship as signed APKs (no CPack):
 - **Android:** `apk-android` job -> `rubidium-android-arm64.apk`; local build via `pkg/android/build-apk.sh`
-- **Quest:** `apk-quest` job -> `rubidium-quest.apk` (renamed to `Rubidium-<ver>-quest-arm64.apk` on CDN); local build via `pkg/android/build-quest-apk.sh` or `build-apk.sh --quest`
+- **Quest:** `apk-quest` job -> `rubidium-quest.apk` (renamed to `Rubidium-<ver>-quest-arm64.apk` on CDN). The job downloads the UI fonts and packs them as `assets/fonts/` (Inter, JetBrains Mono, Material Symbols). `LoadFonts` exits before the event loop if any of those files is missing. Local build via `scripts/build-android.ps1 -Quest`, which copies `deps/fonts` the same way.
 
 Quest uses `AndroidManifest-quest.xml` (OpenXR / `com.oculus.intent.category.VR`), min SDK 29, and `-DRUBIDIUM_PLATFORM=quest-arm64`.
 

@@ -1457,6 +1457,12 @@ jobs:
           ref: ${{ env.SDL3_TAG }}
           path: SDL
 
+      - name: Download UI fonts
+        run: |
+          chmod +x scripts/build-deps.sh
+          bash scripts/build-deps.sh --only fonts --platform linux-x64 --config Release
+          test -f deps/fonts/Inter/Inter-Regular.ttf
+
       - name: Package APK
         run: |
           SDK="$ANDROID_SDK"
@@ -1492,10 +1498,32 @@ jobs:
           cp native/*.so stage/lib/arm64-v8a/
           ls -la stage/lib/arm64-v8a/
 
-          # 4. Add DEX + lib/ into APK zip
-          (cd stage && zip -u unaligned.apk classes.dex && zip -ur unaligned.apk lib/)
+          # 4. UI fonts. LoadFonts aborts startup if any of these assets is missing.
+          mkdir -p stage/assets
+          cp -a deps/fonts stage/assets/fonts
+          for f in \
+            Inter/Inter-Regular.ttf \
+            Inter/Inter-Italic.ttf \
+            Inter/Inter-Bold.ttf \
+            Inter/Inter-BoldItalic.ttf \
+            Inter/Inter-Medium.ttf \
+            Inter/Inter-MediumItalic.ttf \
+            Inter/Inter-SemiBold.ttf \
+            Inter/Inter-SemiBoldItalic.ttf \
+            Inter/Inter-Light.ttf \
+            Inter/Inter-LightItalic.ttf \
+            JetBrainsMono/JetBrainsMono-Regular.ttf \
+            JetBrainsMono/JetBrainsMono-Bold.ttf \
+            JetBrainsMono/JetBrainsMono-Italic.ttf \
+            MaterialSymbolsOutlined/MaterialSymbolsOutlined.ttf
+          do
+            test -f "stage/assets/fonts/$f" || { echo "::error::Missing stage/assets/fonts/$f"; exit 1; }
+          done
 
-          # 5. Align + sign with debug keystore
+          # 5. Add DEX + lib/ + assets/ into APK zip
+          (cd stage && zip -u unaligned.apk classes.dex && zip -ur unaligned.apk lib/ assets/)
+
+          # 6. Align + sign with debug keystore
           "$BT/zipalign" -f 4 stage/unaligned.apk stage/aligned.apk
           keytool -genkeypair -keystore stage/debug.keystore -alias key \
             -keyalg RSA -keysize 2048 -validity 10000 \
@@ -1559,6 +1587,12 @@ jobs:
           ref: ${{ env.SDL3_TAG }}
           path: SDL
 
+      - name: Download UI fonts
+        run: |
+          chmod +x scripts/build-deps.sh
+          bash scripts/build-deps.sh --only fonts --platform linux-x64 --config Release
+          test -f deps/fonts/Inter/Inter-Regular.ttf
+
       - name: Package Quest APK
         run: |
           SDK="$ANDROID_SDK"
@@ -1591,7 +1625,29 @@ jobs:
           find quest -name '*.so' -exec cp {} stage/lib/arm64-v8a/ \;
           ls -la stage/lib/arm64-v8a/
 
-          (cd stage && zip -u unaligned.apk classes.dex && zip -ur unaligned.apk lib/)
+          # UI fonts. LoadFonts aborts startup if any of these assets is missing.
+          mkdir -p stage/assets
+          cp -a deps/fonts stage/assets/fonts
+          for f in \
+            Inter/Inter-Regular.ttf \
+            Inter/Inter-Italic.ttf \
+            Inter/Inter-Bold.ttf \
+            Inter/Inter-BoldItalic.ttf \
+            Inter/Inter-Medium.ttf \
+            Inter/Inter-MediumItalic.ttf \
+            Inter/Inter-SemiBold.ttf \
+            Inter/Inter-SemiBoldItalic.ttf \
+            Inter/Inter-Light.ttf \
+            Inter/Inter-LightItalic.ttf \
+            JetBrainsMono/JetBrainsMono-Regular.ttf \
+            JetBrainsMono/JetBrainsMono-Bold.ttf \
+            JetBrainsMono/JetBrainsMono-Italic.ttf \
+            MaterialSymbolsOutlined/MaterialSymbolsOutlined.ttf
+          do
+            test -f "stage/assets/fonts/$f" || { echo "::error::Missing stage/assets/fonts/$f"; exit 1; }
+          done
+
+          (cd stage && zip -u unaligned.apk classes.dex && zip -ur unaligned.apk lib/ assets/)
 
           "$BT/zipalign" -f 4 stage/unaligned.apk stage/aligned.apk
           keytool -genkeypair -keystore stage/debug.keystore -alias key \
