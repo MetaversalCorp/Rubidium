@@ -23,7 +23,7 @@ them for production manual runs.
 ```
 find-sneeze  -> newest Sneeze Build Linux run (must be success + linux-libs)
                 android-libs from that same Linux run, when the run published it
-                newest Sneeze Build macOS run (must be success + macos-libs)
+                macos-libs from that same Build Linux run (must be present)
    ↓
 linux / macos / android / quest
              -> checkout that run's Sneeze SHA, download that bundle,
@@ -37,12 +37,13 @@ Quest reuses the `sdl3-android` artifact. iOS stays disabled.
 
 ## Cross-repo artifact download
 
-`find-sneeze` reads the newest **Build Linux** run and the newest **Build macOS**
-run on Sneeze `main`. It does not skip a failed or in-progress run to reuse an
-older success. **The Rubidium workflow fails** when either latest run is not
-`success`, or when a successful run is missing `linux-libs` / `macos-libs`.
-`android-libs` comes from that same latest Linux run. Platform jobs do not run
-when `find-sneeze` fails.
+`find-sneeze` reads the newest **Build Linux** run on Sneeze `main`. That run
+also builds macOS, so `macos-libs` comes from the same run as `linux-libs`.
+It does not use the one-off **Build macOS** workflow, and it does not skip a
+failed or in-progress run to reuse an older success. **The Rubidium workflow
+fails** when that latest run is not `success`, or when a successful run is
+missing `linux-libs` / `macos-libs`. `android-libs` comes from that same latest
+Linux run. Platform jobs do not run when `find-sneeze` fails.
 
 Sneeze CI sets `retention-days: 90` on uploaded deps (public repo maximum). Each platform also
 uploads a `${platform}-libs` bundle artifact. A run can stay green in the UI
@@ -80,10 +81,11 @@ expired - re-run Sneeze **Build** on `main`, not Rubidium alone.
 
 ## Sneeze version policy
 
-Rubidium consumes the **newest Sneeze CI run on `main`** for Build Linux and
-Build macOS (`find-sneeze` does not match feature branches, and does not fall
-back to an older green run). A failed latest Sneeze build fails Rubidium.
-Re-run Sneeze **Build** on `main` and wait for it to succeed before re-running
+Rubidium consumes the **newest Sneeze Build Linux run on `main`**
+(`find-sneeze` does not match feature branches, and does not fall back to an
+older green run). That run publishes `linux-libs`, `android-libs`, and
+`macos-libs`. A failed latest Sneeze build fails Rubidium. Re-run Sneeze
+**Build Linux** on `main` and wait for it to succeed before re-running
 Rubidium.
 
 **Jenkins (Windows), Rubidium job:** Git checks Rubidium out into

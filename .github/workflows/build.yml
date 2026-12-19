@@ -330,8 +330,8 @@ jobs:
             return 0
           }
 
-          # Sneeze publishes Linux and macOS from separate workflows. Android
-          # libs come from the Android job on that same Build Linux run.
+          # Sneeze publishes Linux, Android, and macOS from one Build Linux run.
+          # Android libs and macos-libs both come from that same run.
           has_artifact() {
             local rid="$1"
             local want="$2"
@@ -403,10 +403,6 @@ jobs:
             then
               LINUX_RUN="$MANUAL_RUN_ID"
             fi
-            if has_artifact "$MANUAL_RUN_ID" macos-libs
-            then
-              MACOS_RUN="$MANUAL_RUN_ID"
-            fi
             if has_artifact "$MANUAL_RUN_ID" android-libs
             then
               ANDROID_RUN="$MANUAL_RUN_ID"
@@ -417,10 +413,13 @@ jobs:
             log "Requiring the latest Sneeze Build Linux run to have succeeded with linux-libs..."
             LINUX_RUN=$(require_latest_artifact build-linux.yml linux-libs | tail -n 1)
           fi
-          if [ -z "$MACOS_RUN" ]
+          log "Requiring macos-libs on the same Sneeze Build Linux run ${LINUX_RUN}..."
+          if has_artifact "$LINUX_RUN" macos-libs
           then
-            log "Requiring the latest Sneeze Build macOS run to have succeeded with macos-libs..."
-            MACOS_RUN=$(require_latest_artifact build-macos.yml macos-libs | tail -n 1)
+            MACOS_RUN="$LINUX_RUN"
+          else
+            echo "::error::Sneeze Build Linux run ${LINUX_RUN} is missing macos-libs. macOS is built by that workflow, not the one-off Build macOS workflow." >&2
+            exit 1
           fi
           if [ -z "$ANDROID_RUN" ]
           then
@@ -432,7 +431,7 @@ jobs:
           fi
           if ! [[ "$LINUX_RUN" =~ ^[0-9]+$ ]] || ! [[ "$MACOS_RUN" =~ ^[0-9]+$ ]]
           then
-            echo "::error::Need a Sneeze Build Linux run with linux-libs and a Build macOS run with macos-libs on main."
+            echo "::error::Need a Sneeze Build Linux run with linux-libs and macos-libs on main."
             log "::endgroup::"
             exit 1
           fi
