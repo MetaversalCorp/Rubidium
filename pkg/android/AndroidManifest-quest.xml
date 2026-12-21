@@ -24,7 +24,7 @@
         <meta-data android:name="com.oculus.vr.focusaware" android:value="true" />
 
         <activity
-            android:name="org.libsdl.app.SDLActivity"
+            android:name="com.rp1.Rubidium.MainActivity"
             android:exported="true"
             android:configChanges="density|keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|uiMode"
             android:screenOrientation="landscape"

@@ -4,7 +4,7 @@ cmake_minimum_required (VERSION 3.20)
 file (STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/../VERSION" RUBIDIUM_VER)
 set_property (DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../VERSION")
 
-# Product identity. Artemis overlays branding/Product.cmake; this tree's
+# Product identity. A derived product overlays branding/Product.cmake; this tree's
 # CMake target names, namespace, and file layout stay Rubidium.
 set (RUBIDIUM_BRANDING_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../branding")
 include ("${RUBIDIUM_BRANDING_DIR}/Product.cmake")
@@ -254,7 +254,10 @@ set (SNEEZE_PLATFORM "${RUBIDIUM_PLATFORM}")
 # Parallel MSBuild can otherwise link those targets before Sneeze.lib is written (LNK1104).
 set (SNEEZE_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set (SNEEZE_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
-if (ANDROID)
+# Phone Android has no OpenXR session. Quest passes -DSNEEZE_ENABLE_XR=ON
+# and Sneeze only honors that when this cache value is left on. Forcing it
+# off here runs before add_subdirectory and compiles XrRuntime_Stub.cpp.
+if (ANDROID AND NOT RUBIDIUM_PLATFORM STREQUAL "quest-arm64")
    set (SNEEZE_ENABLE_XR OFF CACHE BOOL "" FORCE)
 endif ()
 

@@ -123,6 +123,12 @@ private:
    bool           m_bPrevSlash;
    bool           m_bPrevLeft;
 
+   // SDL's pointer position goes stale while another window (the ellipsis
+   // menu's modal loop) has the mouse, so the press that ends it is followed
+   // by one motion whose relative step spans the whole trip. The first
+   // motion after a press only moves the pointer.
+   bool           m_bMouseStale;
+
 #ifdef TEMPORARY_DIGIT_KEYS
    unsigned       m_nDigitsPrev;
    unsigned       m_aKeyPrev[32];
