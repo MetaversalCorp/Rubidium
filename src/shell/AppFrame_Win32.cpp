@@ -308,7 +308,6 @@ public:
       CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_GUIDES_ORBIT, jSettings["developer"]["guides"].value ("orbit", false) ? MF_CHECKED : MF_UNCHECKED);
       CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_GUIDES_BODY,  jSettings["developer"]["guides"].value ("body", false) ? MF_CHECKED : MF_UNCHECKED);
       CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_LABELS_BODY,  jSettings["developer"]["labels"].value ("body", false) ? MF_CHECKED : MF_UNCHECKED);
-      CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_MOVEMENT,     jSettings["developer"].value ("movement", false) ? MF_CHECKED : MF_UNCHECKED);
 
       UpdateLogLevelMenu ();
 
