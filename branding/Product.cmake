@@ -1,6 +1,6 @@
 # Copyright 2026 Metaversal Corporation. All rights reserved.
 #
-# Product identity for this tree. Artemis overlays this file (and Brand.props)
+# Product identity for this tree. A derived product overlays this file (and Brand.props)
 # and leaves every other source file identical so `git merge` from Rubidium
 # does not collide with branding. Keep Brand.props in sync with these values.
 # Internal names stay Rubidium: namespace RUBIDIUM, CMake target Rubidium,

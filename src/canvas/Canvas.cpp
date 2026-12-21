@@ -410,18 +410,19 @@ void CANVAS::ProcessInput (SNEEZE::VIEWPORT* pViewport)
 
       if (bDown  ||  bUp  ||  bMoved)
       {
-         double dOx, dOy, dOz, dDx, dDy, dDz;
+         ECLIPS3::DPOINT3  dp3Origin;
+         ECLIPS3::DVECTOR3 dv3Direction;
 
-         if (pViewport->Ray_From_Pointer (nMouseX, nMouseY, dOx, dOy, dOz, dDx, dDy, dDz))
+         if (pViewport->Ray_From_Pointer (nMouseX, nMouseY, dp3Origin, dv3Direction))
          {
             if (bDown)
-               pViewport->Input_Ray (dOx, dOy, dOz, dDx, dDy, dDz, SNEEZE::VIEWPORT::kRAY_DOWN);
+               pViewport->Input_Ray (dp3Origin, dv3Direction, SNEEZE::VIEWPORT::kRAY_DOWN);
 
             if (bUp)
-               pViewport->Input_Ray (dOx, dOy, dOz, dDx, dDy, dDz, SNEEZE::VIEWPORT::kRAY_UP);
+               pViewport->Input_Ray (dp3Origin, dv3Direction, SNEEZE::VIEWPORT::kRAY_UP);
 
             if (!bDown  &&  !bUp)
-               pViewport->Input_Ray (dOx, dOy, dOz, dDx, dDy, dDz, SNEEZE::VIEWPORT::kRAY_MOVE);
+               pViewport->Input_Ray (dp3Origin, dv3Direction, SNEEZE::VIEWPORT::kRAY_MOVE);
          }
       }
    }

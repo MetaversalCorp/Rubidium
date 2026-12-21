@@ -4,7 +4,7 @@ cmake_minimum_required (VERSION 3.20)
 file (STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/../VERSION" RUBIDIUM_VER)
 set_property (DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../VERSION")
 
-# Product identity. Artemis overlays branding/Product.cmake; this tree's
+# Product identity. A derived product overlays branding/Product.cmake; this tree's
 # CMake target names, namespace, and file layout stay Rubidium.
 set (RUBIDIUM_BRANDING_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../branding")
 include ("${RUBIDIUM_BRANDING_DIR}/Product.cmake")
