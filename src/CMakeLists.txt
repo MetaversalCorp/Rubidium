@@ -607,6 +607,9 @@ set (INSPECTOR_SOURCES
    inspector/security/Security_Frame.cpp
    inspector/security/Security_Containers.cpp
    inspector/security/Security_Preview.cpp
+   inspector/diagnostic/Diagnostic_Frame.cpp
+   inspector/diagnostic/Diagnostic_Movement.cpp
+   inspector/diagnostic/Diagnostic_Position.cpp
 )
 set (INSPECTOR_HEADERS
    inspector/InspectorRml.h
@@ -621,6 +624,7 @@ set (INSPECTOR_HEADERS
    inspector/memory/Memory.h
    inspector/storage/Storage.h
    inspector/security/Security.h
+   inspector/diagnostic/Diagnostic.h
 )
 set (SETTINGS_UI_SOURCES
    settings_ui/SettingsRml.cpp

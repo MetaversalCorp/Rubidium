@@ -363,6 +363,57 @@ div.log-line
    padding: 1dp 0;
 }
 
+div.diag-section
+{
+   display: block;
+   flex-shrink: 0;
+   width: 320dp;
+   margin: 12dp;
+   padding: 8dp 12dp;
+   background: #ffffff;
+   border-width: 1px;
+   border-color: #D4E3FD;
+   border-radius: 4dp;
+   box-sizing: border-box;
+}
+
+/* Position box: wide enough for the full ANCHOR line on one row. */
+#diag-position.diag-section
+{
+   width: 720dp;
+}
+
+div.diag-title
+{
+   display: block;
+   padding-bottom: 8dp;
+   font-size: 12dp;
+   font-weight: bold;
+   color: #202124;
+}
+
+div.diag-row
+{
+   display: block;
+   padding: 2dp 0;
+}
+
+div.diag-label
+{
+   display: inline-block;
+   width: 100dp;
+   font-size: 12dp;
+   color: #808689;
+}
+
+div.diag-value
+{
+   display: inline-block;
+   font-family: "JetBrains Mono";
+   font-size: 12dp;
+   color: #202124;
+}
+
 div.panel-tabbar
 {
    display: block;
