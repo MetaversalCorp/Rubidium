@@ -576,32 +576,59 @@ jobs:
   # SDL3 — built from source per platform, cached by platform+tag
   # ---------------------------------------------------------------------------
 
+  # Job-level if cannot read matrix.*, so the selected SDL3 platforms are
+  # chosen here and handed to the sdl3 matrix.
+  sdl3-plan:
+    runs-on: ubuntu-22.04
+    outputs:
+      include: ${{ steps.plan.outputs.include }}
+      any: ${{ steps.plan.outputs.any }}
+    steps:
+      - name: Select SDL3 platforms
+        id: plan
+        env:
+          BUILD_LINUX: ${{ github.event_name != 'workflow_dispatch' || inputs.linux != false }}
+          BUILD_MACOS: ${{ github.event_name != 'workflow_dispatch' || inputs.macos != false }}
+          BUILD_ANDROID: ${{ github.event_name != 'workflow_dispatch' || inputs.android != false || inputs.quest != false }}
+        run: |
+          set -euo pipefail
+          linux='{"platform":"linux","runs-on":"ubuntu-22.04","cmake-args":"-DSDL_STATIC=ON -DSDL_SHARED=OFF","system-deps":"libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libwayland-dev libxkbcommon-dev libdrm-dev libgbm-dev libasound2-dev libpulse-dev libibus-1.0-dev ninja-build"}'
+          macos='{"platform":"macos","runs-on":"macos-15","cmake-args":"-DSDL_STATIC=ON -DSDL_SHARED=OFF -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0"}'
+          android='{"platform":"android","runs-on":"ubuntu-22.04","cmake-args":"-DSDL_STATIC=OFF -DSDL_SHARED=ON -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26","setup-ndk":true,"system-deps":"ninja-build"}'
+          items=()
+          if [ "$BUILD_LINUX" = "true" ]
+          then
+            items+=("$linux")
+          fi
+          if [ "$BUILD_MACOS" = "true" ]
+          then
+            items+=("$macos")
+          fi
+          if [ "$BUILD_ANDROID" = "true" ]
+          then
+            items+=("$android")
+          fi
+          if [ "${#items[@]}" -eq 0 ]
+          then
+            echo "include=[]" >> "$GITHUB_OUTPUT"
+            echo "any=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          include=$(IFS=,; echo "${items[*]}")
+          {
+            echo "include<<EOF"
+            echo "[${include}]"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+          echo "any=true" >> "$GITHUB_OUTPUT"
+
   sdl3:
-    if: >-
-      github.event_name != 'workflow_dispatch' ||
-      (matrix.platform == 'linux' && inputs.linux != false) ||
-      (matrix.platform == 'macos' && inputs.macos != false) ||
-      (matrix.platform == 'android' && (inputs.android != false || inputs.quest != false))
+    needs: sdl3-plan
+    if: needs.sdl3-plan.outputs.any == 'true'
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - platform: linux
-            runs-on: ubuntu-22.04
-            cmake-args: "-DSDL_STATIC=ON -DSDL_SHARED=OFF"
-            system-deps: "libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libwayland-dev libxkbcommon-dev libdrm-dev libgbm-dev libasound2-dev libpulse-dev libibus-1.0-dev ninja-build"
-          - platform: macos
-            runs-on: macos-15
-            cmake-args: "-DSDL_STATIC=ON -DSDL_SHARED=OFF -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0"
-          # - platform: ios
-          #   runs-on: macos-15
-          #   cmake-args: "-DSDL_STATIC=ON -DSDL_SHARED=OFF -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0"
-          - platform: android
-            runs-on: ubuntu-22.04
-            cmake-args: "-DSDL_STATIC=OFF -DSDL_SHARED=ON -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26"
-            setup-ndk: true
-            system-deps: "ninja-build"
-          # Quest reuses the android sdl3 artifact.
+        include: ${{ fromJSON(needs.sdl3-plan.outputs.include) }}
     runs-on: ${{ matrix.runs-on }}
     env:
       SDL3_TAG: release-3.2.12

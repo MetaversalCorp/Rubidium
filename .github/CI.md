@@ -46,7 +46,8 @@ only the checked OS boxes, and `find-sneeze` requires only those artifacts:
 Android and Quest both use `android-libs` from Sneeze Build Linux (the
 Android job on that workflow) plus host `linux-glslang` from the Linux run.
 Quest reuses the `sdl3-android` artifact. iOS stays disabled. Unchecked
-platform jobs and their SDL3 matrix entries are skipped.
+platform jobs are skipped. `sdl3-plan` builds the SDL3 matrix from the
+checked OS boxes, so a Quest-only run builds only `sdl3-android`.
 
 ## Cross-repo artifact download
 
