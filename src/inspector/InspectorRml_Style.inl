@@ -383,6 +383,11 @@ div.diag-section
    width: 720dp;
 }
 
+#diag-position div.diag-label
+{
+   width: 120dp;
+}
+
 div.diag-title
 {
    display: block;

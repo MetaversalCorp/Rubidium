@@ -130,6 +130,19 @@ public:
       kTAB_COUNT       = 9
    };
 
+   enum eFILE_EVENT
+   {
+      kFILE_EVENT_CREATED,
+      kFILE_EVENT_CHANGED,
+      kFILE_EVENT_DELETED,
+   };
+
+   struct FILE_EVENT
+   {
+      eFILE_EVENT   eEvent;
+      SNEEZE::FILE* pFile;
+   };
+
    static inline const FN_CREATEWIDGET s_afnCreateWidget[kTAB_COUNT] =
    {
       IW_ELEMENTS::Create,
@@ -668,9 +681,7 @@ R"rml(
    int                                 m_nLastNetworkDetailTab;
    std::chrono::steady_clock::time_point m_tpDiagnostic;
    std::mutex                          m_mutex;
-   std::vector<SNEEZE::FILE*> m_aFilesCreated;
-   std::vector<SNEEZE::FILE*> m_aFilesChanged;
-   std::vector<SNEEZE::FILE*> m_aFilesDeleted;
+   std::vector<FILE_EVENT> m_aFileEvent;
    std::vector<std::shared_ptr<const SNEEZE::ENTRY>> m_aEntryCreated;
    std::vector<std::shared_ptr<const SNEEZE::ENTRY>> m_aEntryDeleted;
    std::vector<SNEEZE::SILO*> m_aSiloCreated;
@@ -773,9 +784,7 @@ void INSPECTOR_RML::Reset ()
    // so ProcessPendingFiles () never touches them after the network is swapped.
    {
       std::lock_guard<std::mutex> Lock (m_pImpl->m_mutex);
-      m_pImpl->m_aFilesCreated.clear ();
-      m_pImpl->m_aFilesChanged.clear ();
-      m_pImpl->m_aFilesDeleted.clear ();
+      m_pImpl->m_aFileEvent.clear ();
       m_pImpl->m_aEntryCreated.clear ();
       m_pImpl->m_aEntryDeleted.clear ();
       m_pImpl->m_aSiloCreated.clear ();
@@ -904,7 +913,7 @@ void INSPECTOR_RML::LoadHistory ()
 bool INSPECTOR_RML::OnNetworkFileCreated (SNEEZE::FILE* pFile)
 {
    std::lock_guard<std::mutex> Lock (m_pImpl->m_mutex);
-   m_pImpl->m_aFilesCreated.push_back (pFile);
+   m_pImpl->m_aFileEvent.push_back ({ Impl::kFILE_EVENT_CREATED, pFile });
 
    return (m_pImpl->m_pNetwork_Toolbar == nullptr || m_pImpl->m_pNetwork_Toolbar->IsRecording ());
 }
@@ -912,13 +921,13 @@ bool INSPECTOR_RML::OnNetworkFileCreated (SNEEZE::FILE* pFile)
 void INSPECTOR_RML::OnNetworkFileChanged (SNEEZE::FILE* pFile)
 {
    std::lock_guard<std::mutex> Lock (m_pImpl->m_mutex);
-   m_pImpl->m_aFilesChanged.push_back (pFile);
+   m_pImpl->m_aFileEvent.push_back ({ Impl::kFILE_EVENT_CHANGED, pFile });
 }
 
 void INSPECTOR_RML::OnNetworkFileDeleted (SNEEZE::FILE* pFile)
 {
    std::lock_guard<std::mutex> Lock (m_pImpl->m_mutex);
-   m_pImpl->m_aFilesDeleted.push_back (pFile);
+   m_pImpl->m_aFileEvent.push_back ({ Impl::kFILE_EVENT_DELETED, pFile });
 }
 
 void INSPECTOR_RML::OnConsoleEntryCreated (std::shared_ptr<const SNEEZE::ENTRY> pEntryPtr)
@@ -962,68 +971,94 @@ void INSPECTOR_RML::ProcessPendingFiles ()
 
 void INSPECTOR_RML::ApplyPending ()
 {
-   std::vector<SNEEZE::FILE*> aCreated;
-   std::vector<SNEEZE::FILE*> aChanged;
-   std::vector<SNEEZE::FILE*> aDeleted;
    std::vector<std::shared_ptr<const SNEEZE::ENTRY>> aEntryCreated;
    std::vector<std::shared_ptr<const SNEEZE::ENTRY>> aEntryDeleted;
    std::vector<SNEEZE::SILO*> aSiloCreated;
    std::vector<SNEEZE::SILO*> aSiloDeleted;
    std::vector<SNEEZE::SILO*> aSiloChanged;
-
-   {
-      std::lock_guard<std::mutex> Lock (m_pImpl->m_mutex);
-      aCreated.swap (m_pImpl->m_aFilesCreated);
-      aChanged.swap (m_pImpl->m_aFilesChanged);
-      aDeleted.swap (m_pImpl->m_aFilesDeleted);
-      aEntryCreated.swap (m_pImpl->m_aEntryCreated);
-      aEntryDeleted.swap (m_pImpl->m_aEntryDeleted);
-      aSiloCreated.swap (m_pImpl->m_aSiloCreated);
-      aSiloDeleted.swap (m_pImpl->m_aSiloDeleted);
-      aSiloChanged.swap (m_pImpl->m_aSiloChanged);
-   }
+   bool bFilesChanged = false;
 
    // Every branch below edits the DOM. The Elements rebuild alone replaces
    // the whole tree every ~30 ticks.
    SNEEZE::ENGINE::UI_GUARD uiGuard;   // serialize process-global RmlUi access
 
-   if (aCreated.empty () == false || aChanged.empty () == false || aDeleted.empty () == false)
    {
-      IW_NETWORK_FILES* pFiles = m_pImpl->NetworkFiles ();
-      if (pFiles)
+      // Held while FILEs are read: Sneeze frees a FILE once OnNetworkFileDeleted
+      // returns, and that callback waits on this lock. Nothing below may take a
+      // Sneeze lock (FILE::Attach / Detach) while it is held.
+      std::lock_guard<std::mutex> Lock (m_pImpl->m_mutex);
+      aEntryCreated.swap (m_pImpl->m_aEntryCreated);
+      aEntryDeleted.swap (m_pImpl->m_aEntryDeleted);
+      aSiloCreated.swap (m_pImpl->m_aSiloCreated);
+      aSiloDeleted.swap (m_pImpl->m_aSiloDeleted);
+      aSiloChanged.swap (m_pImpl->m_aSiloChanged);
+
+      std::vector<Impl::FILE_EVENT>& aFileEvent = m_pImpl->m_aFileEvent;
+      IW_NETWORK_FILES*              pFiles     = m_pImpl->NetworkFiles ();
+
+      if (aFileEvent.empty () == false  &&  pFiles)
       {
          IW_NETWORK_BODY* pBody = m_pImpl->NetworkBody ();
          IW_NETWORK_CONTAINERS* pContainers = pBody ? pBody->Containers () : nullptr;
          IW_ELEMENTS_CONTAINERS* pElementsContainers = m_pImpl->ElementsContainers ();
 
-         for (auto* pFile : aCreated)
-         {
-            pFiles->AddFile (pFile);
+         // A file deleted later in the queue may already be freed, so its
+         // earlier create / change events are skipped.
+         std::vector<SNEEZE::FILE*> apDeleted;
+         std::vector<bool>          abSkip (aFileEvent.size (), false);
 
-            // Surface the file's origin in the Origins sidebar (AddContainer de-dupes).
-            if (pContainers)
-               pContainers->AddContainer (pFile->ContainerName ());
-            if (pElementsContainers)
-               pElementsContainers->AddContainer (pFile->ContainerName ());
+         for (size_t nEvent = aFileEvent.size (); nEvent-- > 0; )
+         {
+            const Impl::FILE_EVENT& FileEvent = aFileEvent[nEvent];
+
+            if (FileEvent.eEvent == Impl::kFILE_EVENT_DELETED)
+               apDeleted.push_back (FileEvent.pFile);
+            else abSkip[nEvent] = std::find (apDeleted.begin (), apDeleted.end (), FileEvent.pFile) != apDeleted.end ();
          }
 
-         for (auto* pFile : aChanged)
-            pFiles->UpdateFile (pFile);
-
-         for (auto* pFile : aDeleted)
+         for (size_t nEvent = 0; nEvent < aFileEvent.size (); nEvent++)
          {
-            if (pBody)
-               pBody->OnFileDeleted (pFile);
-            pFiles->RemoveFile (pFile);
+            SNEEZE::FILE* pFile = aFileEvent[nEvent].pFile;
+
+            if (abSkip[nEvent] == false)
+            {
+               switch (aFileEvent[nEvent].eEvent)
+               {
+                  case Impl::kFILE_EVENT_CREATED:
+                     pFiles->AddFile (pFile);
+
+                     // Surface the file's origin in the Origins sidebar (AddContainer de-dupes).
+                     if (pContainers)
+                        pContainers->AddContainer (pFile->ContainerName ());
+                     if (pElementsContainers)
+                        pElementsContainers->AddContainer (pFile->ContainerName ());
+                     break;
+
+                  case Impl::kFILE_EVENT_CHANGED:
+                     pFiles->UpdateFile (pFile);
+                     break;
+
+                  case Impl::kFILE_EVENT_DELETED:
+                     if (pBody)
+                        pBody->OnFileDeleted (pFile);
+                     pFiles->RemoveFile (pFile);
+                     break;
+               }
+            }
          }
 
          IW_NETWORK_STATUSBAR* pStatusbar = m_pImpl->NetworkStatusbar ();
          if (pStatusbar)
             pStatusbar->Update (pFiles->FileCount (), 0, 0, false);
 
-         m_pImpl->m_Window.Render ();
+         bFilesChanged = true;
       }
+
+      aFileEvent.clear ();
    }
+
+   if (bFilesChanged)
+      m_pImpl->m_Window.Render ();
 
    if (aEntryCreated.empty () == false || aEntryDeleted.empty () == false)
    {
