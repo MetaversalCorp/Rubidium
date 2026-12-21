@@ -13,6 +13,7 @@
 #include "inspector/memory/Memory.h"
 #include "inspector/storage/Storage.h"
 #include "inspector/security/Security.h"
+#include "inspector/diagnostic/Diagnostic.h"
 
 using namespace RUBIDIUM;
 
@@ -125,7 +126,8 @@ public:
       kTAB_MEMORY      = 5,
       kTAB_STORAGE     = 6,
       kTAB_SECURITY    = 7,
-      kTAB_COUNT       = 8
+      kTAB_DIAGNOSTIC  = 8,
+      kTAB_COUNT       = 9
    };
 
    static inline const FN_CREATEWIDGET s_afnCreateWidget[kTAB_COUNT] =
@@ -138,6 +140,7 @@ public:
       IW_MEMORY::Create,
       IW_STORAGE::Create,
       IW_SECURITY::Create,
+      IW_DIAGNOSTIC::Create,
    };
 
    static inline const char* s_sRmlStyle =
@@ -162,6 +165,7 @@ R"rml(
 <div class="tab"          id="tab-memory">Memory</div>
 <div class="tab"          id="tab-storage">Storage</div>
 <div class="tab"          id="tab-security">Security</div>
+<div class="tab"          id="tab-diagnostic">Diagnostic</div>
 </div>
 <div class="panel"        id="panel-elements"><div class="placeholder">Elements</div></div>
 <div class="panel"        id="panel-console"><div class="placeholder">Console</div></div>
@@ -171,6 +175,7 @@ R"rml(
 <div class="panel"        id="panel-memory"><div class="placeholder">Memory</div></div>
 <div class="panel"        id="panel-storage"></div>
 <div class="panel"        id="panel-security"></div>
+<div class="panel"        id="panel-diagnostic"></div>
 </body>
 </rml>
 )rml";
@@ -619,6 +624,32 @@ R"rml(
       return pResult;
    }
 
+   IW_DIAGNOSTIC_MOVEMENT* DiagnosticMovement ()
+   {
+      IW_DIAGNOSTIC_MOVEMENT* pResult = nullptr;
+
+      if (m_apTab[kTAB_DIAGNOSTIC] && m_apTab[kTAB_DIAGNOSTIC]->Panel ())
+      {
+         auto* pDiagnostic = static_cast<IW_DIAGNOSTIC*> (m_apTab[kTAB_DIAGNOSTIC]->Panel ());
+         pResult = pDiagnostic->Movement ();
+      }
+
+      return pResult;
+   }
+
+   IW_DIAGNOSTIC_POSITION* DiagnosticPosition ()
+   {
+      IW_DIAGNOSTIC_POSITION* pResult = nullptr;
+
+      if (m_apTab[kTAB_DIAGNOSTIC] && m_apTab[kTAB_DIAGNOSTIC]->Panel ())
+      {
+         auto* pDiagnostic = static_cast<IW_DIAGNOSTIC*> (m_apTab[kTAB_DIAGNOSTIC]->Panel ());
+         pResult = pDiagnostic->Position ();
+      }
+
+      return pResult;
+   }
+
    RMLUI_SDL       m_Window;
    INSPECTOR_TAB*  m_apTab[kTAB_COUNT];
    int             m_nActiveTab;
@@ -635,6 +666,7 @@ R"rml(
    bool                                m_bElementsWasVisible;
    bool                                m_bPreviewNeedsLayout;
    int                                 m_nLastNetworkDetailTab;
+   std::chrono::steady_clock::time_point m_tpDiagnostic;
    std::mutex                          m_mutex;
    std::vector<SNEEZE::FILE*> m_aFilesCreated;
    std::vector<SNEEZE::FILE*> m_aFilesChanged;
@@ -1080,4 +1112,25 @@ void INSPECTOR_RML::ApplyPending ()
    }
 
    m_pImpl->m_bElementsWasVisible = bVisible;
+
+   if (m_pImpl->m_pContext  &&  bVisible  &&  m_pImpl->m_nActiveTab == Impl::kTAB_DIAGNOSTIC)
+   {
+      auto tpNow = std::chrono::steady_clock::now ();
+
+      if (std::chrono::duration<double> (tpNow - m_pImpl->m_tpDiagnostic).count () >= 0.5)
+      {
+         m_pImpl->m_tpDiagnostic = tpNow;
+
+         SNEEZE::VIEWPORT*       pViewport = m_pImpl->m_pContext->Viewport ();
+         IW_DIAGNOSTIC_MOVEMENT* pMovement = m_pImpl->DiagnosticMovement ();
+         IW_DIAGNOSTIC_POSITION* pPosition = m_pImpl->DiagnosticPosition ();
+
+         if (pViewport  &&  pMovement  &&  pPosition)
+         {
+            pMovement->Update (pViewport->Movement ());
+            pPosition->Update (pViewport->Position ());
+            m_pImpl->m_Window.Render ();
+         }
+      }
+   }
 }

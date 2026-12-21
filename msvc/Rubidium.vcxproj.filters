@@ -49,6 +49,9 @@
     <Filter Include="src\inspector\security">
       <UniqueIdentifier>{DA075B2A-F364-4060-AD70-E7E5FB3C5007}</UniqueIdentifier>
     </Filter>
+    <Filter Include="src\inspector\diagnostic">
+      <UniqueIdentifier>{DA075B2A-F364-4060-AD70-E7E5FB3C500B}</UniqueIdentifier>
+    </Filter>
     <Filter Include="src\rmlui_sdl">
       <UniqueIdentifier>{EA186C3B-F475-4171-AE8H-F8F6FC4D6G8C}</UniqueIdentifier>
     </Filter>
@@ -241,6 +244,15 @@
     <ClCompile Include="..\src\inspector\security\Security_Preview.cpp">
       <Filter>src\inspector\security</Filter>
     </ClCompile>
+    <ClCompile Include="..\src\inspector\diagnostic\Diagnostic_Frame.cpp">
+      <Filter>src\inspector\diagnostic</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\inspector\diagnostic\Diagnostic_Movement.cpp">
+      <Filter>src\inspector\diagnostic</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\inspector\diagnostic\Diagnostic_Position.cpp">
+      <Filter>src\inspector\diagnostic</Filter>
+    </ClCompile>
     <ClCompile Include="..\src\rmlui_sdl\RmlUi_SDL.cpp">
       <Filter>src\rmlui_sdl</Filter>
     </ClCompile>
@@ -384,6 +396,9 @@
     </ClInclude>
     <ClInclude Include="..\src\inspector\security\Security.h">
       <Filter>src\inspector\security</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\inspector\diagnostic\Diagnostic.h">
+      <Filter>src\inspector\diagnostic</Filter>
     </ClInclude>
     <ClInclude Include="..\src\rmlui_sdl\RmlUi_SDL.h">
       <Filter>src\rmlui_sdl</Filter>
