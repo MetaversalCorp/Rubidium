@@ -621,7 +621,6 @@ public:
       Config.bGuides_Body  = jSettings["developer"]["guides"]["body"];
       Config.bGuides_Orbit = jSettings["developer"]["guides"]["orbit"];
       Config.bLabels_Body  = jSettings["developer"]["labels"]["body"];
-      Config.bMovement     = jSettings["developer"]["movement"];
       Config.Default       = m_pApp->User_Default ();
 
       if (m_pSneeze->Initialize (Config))
