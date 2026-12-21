@@ -13,9 +13,30 @@ on:
       sneeze_run_id:
         description: >-
           Optional Sneeze workflow run ID (from github.com/.../actions/runs/ID).
-          Skips auto-discovery when set.
+          Skips auto-discovery when set. Only the artifacts needed by the
+          checked OS boxes are required on that run.
         required: false
         type: string
+      linux:
+        description: Build Linux
+        required: false
+        type: boolean
+        default: true
+      macos:
+        description: Build macOS
+        required: false
+        type: boolean
+        default: true
+      android:
+        description: Build Android
+        required: false
+        type: boolean
+        default: true
+      quest:
+        description: Build Quest
+        required: false
+        type: boolean
+        default: true
       deploy:
         description: Run Deploy after a successful build (manual runs only)
         required: false
@@ -60,7 +81,8 @@ jobs:
           retention-days: 7
 
   # ---------------------------------------------------------------------------
-  # Find matching Sneeze CI run — same branch, fallback to main
+  # Find matching Sneeze CI run. Manual OS checkboxes limit which artifacts
+  # are required; a Quest-only run does not need linux-libs or macos-libs.
   # ---------------------------------------------------------------------------
 
   find-sneeze:
@@ -79,6 +101,11 @@ jobs:
         id: find
         env:
           GH_TOKEN: ${{ secrets.SNEEZE_TOKEN }}
+          BUILD_LINUX: ${{ github.event_name != 'workflow_dispatch' || inputs.linux != false }}
+          BUILD_MACOS: ${{ github.event_name != 'workflow_dispatch' || inputs.macos != false }}
+          BUILD_ANDROID: ${{ github.event_name != 'workflow_dispatch' || inputs.android != false }}
+          BUILD_QUEST: ${{ github.event_name != 'workflow_dispatch' || inputs.quest != false }}
+          MANUAL_RUN: ${{ github.event_name == 'workflow_dispatch' }}
         run: |
           set -euo pipefail
 
@@ -330,14 +357,44 @@ jobs:
             return 0
           }
 
-          # Sneeze publishes Linux, Android, and macOS from one Build Linux run.
-          # Android libs and macos-libs both come from that same run.
+          # Paginate: a Sneeze run can list more than 100 artifacts.
           has_artifact() {
             local rid="$1"
             local want="$2"
-            local names
-            names=$(gh api "repos/${{ env.SNEEZE_REPO }}/actions/runs/${rid}/artifacts?per_page=100" --jq '.artifacts[].name' 2>/dev/null || true)
-            echo "$names" | grep -qx "$want"
+            local page=1
+            local per_page=100
+            local resp n_page n_total
+            while true
+            do
+              if ! resp=$(gh api \
+                "repos/${{ env.SNEEZE_REPO }}/actions/runs/${rid}/artifacts?per_page=${per_page}&page=${page}" 2>&1)
+              then
+                log "$resp"
+                echo "::error::Cannot list artifacts for Sneeze run ${rid}." >&2
+                exit 1
+              fi
+              if echo "$resp" | jq -e --arg want "$want" '.artifacts[] | select(.name == $want)' >/dev/null 2>&1
+              then
+                return 0
+              fi
+              n_total=$(echo "$resp" | jq '.total_count')
+              n_page=$(echo "$resp" | jq '.artifacts | length')
+              if [ "$n_page" -eq 0 ] || [ $((page * per_page)) -ge "$n_total" ]
+              then
+                return 1
+              fi
+              page=$((page + 1))
+            done
+          }
+
+          require_run_artifact() {
+            local rid="$1"
+            local artifact="$2"
+            if ! has_artifact "$rid" "$artifact"
+            then
+              echo "::error::Sneeze run ${rid} is missing ${artifact}." >&2
+              exit 1
+            fi
           }
 
           # Newest run of one Sneeze workflow on main. Does not walk back to an
@@ -389,7 +446,26 @@ jobs:
           LINUX_RUN=""
           MACOS_RUN=""
           ANDROID_RUN=""
+          LINUX_SHA=""
+          MACOS_SHA=""
+          ANDROID_SHA=""
           MANUAL_RUN_ID="${{ github.event.inputs.sneeze_run_id }}"
+          NEED_ANDROID_LIBS=false
+
+          log "Platforms: linux=${BUILD_LINUX} macos=${BUILD_MACOS} android=${BUILD_ANDROID} quest=${BUILD_QUEST}"
+
+          if [ "$BUILD_LINUX" != "true" ] && [ "$BUILD_MACOS" != "true" ] && [ "$BUILD_ANDROID" != "true" ] && [ "$BUILD_QUEST" != "true" ]
+          then
+            echo "::error::Select at least one OS to build (Linux, macOS, Android, Quest)." >&2
+            log "::endgroup::"
+            exit 1
+          fi
+
+          if [ "$BUILD_ANDROID" = "true" ] || [ "$BUILD_QUEST" = "true" ]
+          then
+            NEED_ANDROID_LIBS=true
+          fi
+
           if [ -n "$MANUAL_RUN_ID" ]
           then
             log "workflow_dispatch sneeze_run_id=${MANUAL_RUN_ID}"
@@ -399,63 +475,101 @@ jobs:
               echo "::error::sneeze_run_id ${MANUAL_RUN_ID} concluded ${MANUAL_CONCLUSION}, not success." >&2
               exit 1
             fi
-            if has_artifact "$MANUAL_RUN_ID" linux-libs
+            if [ "$BUILD_LINUX" = "true" ]
             then
+              log "Requiring linux-libs on Sneeze run ${MANUAL_RUN_ID}..."
+              require_run_artifact "$MANUAL_RUN_ID" linux-libs
               LINUX_RUN="$MANUAL_RUN_ID"
             fi
-            if has_artifact "$MANUAL_RUN_ID" android-libs
+            if [ "$NEED_ANDROID_LIBS" = "true" ]
             then
+              log "Requiring android-libs and linux-glslang on Sneeze run ${MANUAL_RUN_ID}..."
+              require_run_artifact "$MANUAL_RUN_ID" android-libs
+              require_run_artifact "$MANUAL_RUN_ID" linux-glslang
               ANDROID_RUN="$MANUAL_RUN_ID"
+              LINUX_RUN="$MANUAL_RUN_ID"
             fi
-          fi
-          if [ -z "$LINUX_RUN" ]
-          then
-            log "Requiring the latest Sneeze Build Linux run to have succeeded with linux-libs..."
-            LINUX_RUN=$(require_latest_artifact build-linux.yml linux-libs | tail -n 1)
-          fi
-          log "Requiring macos-libs on the same Sneeze Build Linux run ${LINUX_RUN}..."
-          if has_artifact "$LINUX_RUN" macos-libs
-          then
-            MACOS_RUN="$LINUX_RUN"
-          else
-            echo "::error::Sneeze Build Linux run ${LINUX_RUN} is missing macos-libs. macOS is built by that workflow, not the one-off Build macOS workflow." >&2
-            exit 1
-          fi
-          if [ -z "$ANDROID_RUN" ]
-          then
-            log "Checking android-libs on the same latest Build Linux run ${LINUX_RUN}..."
-            if has_artifact "$LINUX_RUN" android-libs
+            if [ "$BUILD_MACOS" = "true" ]
             then
-              ANDROID_RUN="$LINUX_RUN"
+              log "Requiring macos-libs on Sneeze run ${MANUAL_RUN_ID}..."
+              require_run_artifact "$MANUAL_RUN_ID" macos-libs
+              MACOS_RUN="$MANUAL_RUN_ID"
+            fi
+          else
+            if [ "$BUILD_LINUX" = "true" ] || [ "$NEED_ANDROID_LIBS" = "true" ]
+            then
+              log "Requiring the latest Sneeze Build Linux run to have succeeded..."
+              if [ "$BUILD_LINUX" = "true" ]
+              then
+                LINUX_RUN=$(require_latest_artifact build-linux.yml linux-libs | tail -n 1)
+              else
+                LINUX_RUN=$(require_latest_artifact build-linux.yml linux-glslang | tail -n 1)
+              fi
+              if [ "$NEED_ANDROID_LIBS" = "true" ]
+              then
+                require_run_artifact "$LINUX_RUN" linux-glslang
+                log "Checking android-libs on the latest Build Linux run ${LINUX_RUN}..."
+                if has_artifact "$LINUX_RUN" android-libs
+                then
+                  ANDROID_RUN="$LINUX_RUN"
+                elif [ "$MANUAL_RUN" = "true" ]
+                then
+                  echo "::error::Latest Sneeze Build Linux run ${LINUX_RUN} is missing android-libs." >&2
+                  exit 1
+                else
+                  log "No android-libs on the latest Build Linux run. Android and Quest will be skipped."
+                fi
+              fi
+            fi
+            if [ "$BUILD_MACOS" = "true" ]
+            then
+              log "Requiring the latest Sneeze Build All run to have succeeded with macos-libs..."
+              MACOS_RUN=$(require_latest_artifact build-all.yml macos-libs | tail -n 1)
             fi
           fi
-          if ! [[ "$LINUX_RUN" =~ ^[0-9]+$ ]] || ! [[ "$MACOS_RUN" =~ ^[0-9]+$ ]]
+
+          if [ "$BUILD_LINUX" = "true" ] && ! [[ "$LINUX_RUN" =~ ^[0-9]+$ ]]
           then
-            echo "::error::Need a Sneeze Build Linux run with linux-libs and macos-libs on main."
+            echo "::error::Need a Sneeze run with linux-libs."
             log "::endgroup::"
             exit 1
           fi
-          LINUX_SHA=$(run_sha "$LINUX_RUN")
-          MACOS_SHA=$(run_sha "$MACOS_RUN")
-          log "linux run ${LINUX_RUN} sha ${LINUX_SHA}"
-          log "macos run ${MACOS_RUN} sha ${MACOS_SHA}"
+          if [ "$NEED_ANDROID_LIBS" = "true" ] && [ "$MANUAL_RUN" = "true" ] && ! [[ "$ANDROID_RUN" =~ ^[0-9]+$ ]]
+          then
+            echo "::error::Need a Sneeze run with android-libs and linux-glslang."
+            log "::endgroup::"
+            exit 1
+          fi
+          if [ "$BUILD_MACOS" = "true" ] && ! [[ "$MACOS_RUN" =~ ^[0-9]+$ ]]
+          then
+            echo "::error::Need a Sneeze run with macos-libs."
+            log "::endgroup::"
+            exit 1
+          fi
+
           echo "run_id=$LINUX_RUN" >> "$GITHUB_OUTPUT"
           echo "linux_run_id=$LINUX_RUN" >> "$GITHUB_OUTPUT"
           echo "macos_run_id=$MACOS_RUN" >> "$GITHUB_OUTPUT"
-          echo "linux_sha=$LINUX_SHA" >> "$GITHUB_OUTPUT"
-          echo "macos_sha=$MACOS_SHA" >> "$GITHUB_OUTPUT"
+          echo "android_run_id=$ANDROID_RUN" >> "$GITHUB_OUTPUT"
           echo "branch=main" >> "$GITHUB_OUTPUT"
+          if [[ "$LINUX_RUN" =~ ^[0-9]+$ ]]
+          then
+            LINUX_SHA=$(run_sha "$LINUX_RUN")
+            log "linux run ${LINUX_RUN} sha ${LINUX_SHA}"
+          fi
+          if [[ "$MACOS_RUN" =~ ^[0-9]+$ ]]
+          then
+            MACOS_SHA=$(run_sha "$MACOS_RUN")
+            log "macos run ${MACOS_RUN} sha ${MACOS_SHA}"
+          fi
           if [[ "$ANDROID_RUN" =~ ^[0-9]+$ ]]
           then
             ANDROID_SHA=$(run_sha "$ANDROID_RUN")
             log "android run ${ANDROID_RUN} sha ${ANDROID_SHA}"
-            echo "android_run_id=$ANDROID_RUN" >> "$GITHUB_OUTPUT"
-            echo "android_sha=$ANDROID_SHA" >> "$GITHUB_OUTPUT"
-          else
-            log "No android-libs on main yet. Android and Quest will be skipped."
-            echo "android_run_id=" >> "$GITHUB_OUTPUT"
-            echo "android_sha=" >> "$GITHUB_OUTPUT"
           fi
+          echo "linux_sha=$LINUX_SHA" >> "$GITHUB_OUTPUT"
+          echo "macos_sha=$MACOS_SHA" >> "$GITHUB_OUTPUT"
+          echo "android_sha=$ANDROID_SHA" >> "$GITHUB_OUTPUT"
           log "::endgroup::"
 
   # ---------------------------------------------------------------------------
@@ -463,6 +577,11 @@ jobs:
   # ---------------------------------------------------------------------------
 
   sdl3:
+    if: >-
+      github.event_name != 'workflow_dispatch' ||
+      (matrix.platform == 'linux' && inputs.linux != false) ||
+      (matrix.platform == 'macos' && inputs.macos != false) ||
+      (matrix.platform == 'android' && (inputs.android != false || inputs.quest != false))
     strategy:
       fail-fast: false
       matrix:
@@ -554,7 +673,7 @@ jobs:
 
   linux:
     needs: find-sneeze
-    if: needs.find-sneeze.outputs.run_id != ''
+    if: needs.find-sneeze.outputs.linux_run_id != '' && (github.event_name != 'workflow_dispatch' || inputs.linux != false)
     runs-on: ubuntu-22.04
     env:
       CC: clang
@@ -667,7 +786,7 @@ jobs:
 
   macos:
     needs: find-sneeze
-    if: needs.find-sneeze.outputs.macos_run_id != ''
+    if: needs.find-sneeze.outputs.macos_run_id != '' && (github.event_name != 'workflow_dispatch' || inputs.macos != false)
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
@@ -1118,7 +1237,7 @@ jobs:
 
   android:
     needs: find-sneeze
-    if: needs.find-sneeze.outputs.android_run_id != ''
+    if: needs.find-sneeze.outputs.android_run_id != '' && (github.event_name != 'workflow_dispatch' || inputs.android != false)
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -1268,7 +1387,7 @@ jobs:
 
   quest:
     needs: find-sneeze
-    if: needs.find-sneeze.outputs.android_run_id != ''
+    if: needs.find-sneeze.outputs.android_run_id != '' && (github.event_name != 'workflow_dispatch' || inputs.quest != false)
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4

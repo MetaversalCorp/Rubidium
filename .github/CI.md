@@ -11,8 +11,10 @@ Single file: **`build.yml`**. One job per platform + `find-sneeze` upfront.
 **Triggers:** push to `main` that changes **`VERSION`** runs **Build** (release
 cut) with macOS **sign + notarize + Deploy**. Manifest-only commits from Deploy /
 `commit-manifest.cmd` do not retrigger Build. Manual **Build** (`workflow_dispatch`)
-has **Deploy** and **Notarize** checkboxes (both unchecked by default); check
-them for production manual runs.
+has **Linux**, **macOS**, **Android**, and **Quest** checkboxes (all checked by
+default), plus **Deploy** and **Notarize** (both unchecked by default). Uncheck
+an OS to skip that platform. Check Deploy and Notarize for production manual
+runs. A manual run with every OS unchecked fails.
 
 **Jenkins (Prod-Rubidium):** **Poll SCM** + Git **Additional Behaviours** ->
 **Polling ignores commits in certain paths** -> **Included Regions**:
@@ -21,29 +23,42 @@ them for production manual runs.
 ## Flow
 
 ```
-find-sneeze  -> newest Sneeze Build Linux run (must be success + linux-libs)
-                android-libs from that same Linux run, when the run published it
-                macos-libs from that same Build Linux run (must be present)
-   ↓
+find-sneeze  -> only the Sneeze artifacts needed by the platforms this run
+                will build (VERSION push: every enabled platform)
+   |
+   v
 linux / macos / android / quest
              -> checkout that run's Sneeze SHA, download that bundle,
                 build Rubidium, upload the app artifact
 ```
 
 Linux, macOS, Android, and Quest run in parallel after `find-sneeze`.
+A VERSION push still builds every enabled platform. A manual run builds
+only the checked OS boxes, and `find-sneeze` requires only those artifacts:
+
+| Checked OS | Required Sneeze artifacts |
+|---|---|
+| Linux | `linux-libs` |
+| macOS | `macos-libs` |
+| Android | `android-libs`, `linux-glslang` |
+| Quest | `android-libs`, `linux-glslang` |
+
 Android and Quest both use `android-libs` from Sneeze Build Linux (the
 Android job on that workflow) plus host `linux-glslang` from the Linux run.
-Quest reuses the `sdl3-android` artifact. iOS stays disabled.
+Quest reuses the `sdl3-android` artifact. iOS stays disabled. Unchecked
+platform jobs and their SDL3 matrix entries are skipped.
 
 ## Cross-repo artifact download
 
-`find-sneeze` reads the newest **Build Linux** run on Sneeze `main`. That run
-also builds macOS, so `macos-libs` comes from the same run as `linux-libs`.
-It does not use the one-off **Build macOS** workflow, and it does not skip a
-failed or in-progress run to reuse an older success. **The Rubidium workflow
-fails** when that latest run is not `success`, or when a successful run is
-missing `linux-libs` / `macos-libs`. `android-libs` comes from that same latest
-Linux run. Platform jobs do not run when `find-sneeze` fails.
+When `sneeze_run_id` is empty, `find-sneeze` reads Sneeze `main` and does not
+skip a failed or in-progress run to reuse an older success. Linux, Android,
+and Quest take the newest **Build Linux** run. macOS takes the newest
+**Build All** run, which is the Sneeze workflow that publishes `macos-libs`.
+**The Rubidium workflow fails** when a required latest run is not `success`,
+or when a successful run is missing an artifact the selected platforms need.
+A VERSION push still skips Android and Quest when that latest Build Linux run
+has no `android-libs`. A manual run that checked Android or Quest fails
+instead. Platform jobs do not run when `find-sneeze` fails.
 
 Sneeze CI sets `retention-days: 90` on uploaded deps (public repo maximum). Each platform also
 uploads a `${platform}-libs` bundle artifact. A run can stay green in the UI
@@ -52,8 +67,17 @@ while its artifacts are already gone - trigger a fresh **Build** on `main` in
 
 **Manual override:** Re-run Rubidium **Build** via `workflow_dispatch`. Optional
 inputs: `sneeze_run_id` (numeric ID from the Sneeze run URL
-`.../actions/runs/12345678`); **Notarize** (submit DMG to Apple - leave unchecked
-for faster sign-only test builds); **Deploy** (run Deploy after success).
+`.../actions/runs/12345678`); OS checkboxes for Linux, macOS, Android, and
+Quest; **Notarize** (submit DMG to Apple - leave unchecked for faster
+sign-only test builds); **Deploy** (run Deploy after success). When
+`sneeze_run_id` is set, that run must have succeeded and must hold only the
+artifacts required by the checked OS boxes. A Quest-only run succeeds on a
+Sneeze run that has `android-libs` and `linux-glslang` even if that run has
+no `linux-libs` or `macos-libs`. Checking macOS on a Sneeze **Build Linux**
+run fails, because that workflow does not publish `macos-libs`; pass a
+**Build All** run ID, or leave `sneeze_run_id` empty so macOS uses the latest
+Build All run. Deploy still expects every platform artifact from the Build
+run, so a partial OS selection should leave Deploy unchecked.
 
 Each platform job then uses `actions/download-artifact@v4` with
 `repository: MetaversalCorp/Sneeze` and `run-id` to pull pre-built deps.
@@ -81,12 +105,14 @@ expired - re-run Sneeze **Build** on `main`, not Rubidium alone.
 
 ## Sneeze version policy
 
-Rubidium consumes the **newest Sneeze Build Linux run on `main`**
-(`find-sneeze` does not match feature branches, and does not fall back to an
-older green run). That run publishes `linux-libs`, `android-libs`, and
-`macos-libs`. A failed latest Sneeze build fails Rubidium. Re-run Sneeze
-**Build Linux** on `main` and wait for it to succeed before re-running
-Rubidium.
+Rubidium consumes the **newest Sneeze runs on `main`** for the platforms
+being built (`find-sneeze` does not match feature branches, and does not
+fall back to an older green run). Linux, Android, and Quest use **Build
+Linux** (`linux-libs`, `android-libs`, `linux-glslang`). macOS uses **Build
+All** (`macos-libs`). A failed latest required Sneeze build fails Rubidium.
+Re-run the matching Sneeze workflow on `main` and wait for it to succeed
+before re-running Rubidium. A manual run that does not check macOS does not
+wait on Build All.
 
 **Jenkins (Windows), Rubidium job:** Git checks Rubidium out into
 `%WORKSPACE%\Rubidium`. One build step:
