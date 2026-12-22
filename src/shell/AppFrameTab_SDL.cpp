@@ -308,6 +308,10 @@ bool APPFRAMETAB_SDL::Init (void* pParentNative, int nContentTop, int nWidth, in
       nlohmann::json& jSettings = APPNATIVE::GetInstance ()->SettingToJSON ();
 
       m_sUrl = jSettings["home"];
+#ifdef __ANDROID__
+      // TEMPORARY -- Quest test launch into the solar system. Remove after testing.
+      m_sUrl = "https://cdn.rp1.com/test/RP1-solarsystem.msf.json";
+#endif
 
       bResult = CreateContext ();
    }
