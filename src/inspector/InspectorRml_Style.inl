@@ -411,6 +411,25 @@ div.diag-label
    color: #808689;
 }
 
+div.diag-copy
+{
+   float: right;
+   width: 18dp;
+   height: 18dp;
+   text-align: center;
+   cursor: pointer;
+   border-radius: 2dp;
+   font-family: "Material Symbols Outlined";
+   font-size: 14dp;
+   color: #5f6368;
+}
+
+div.diag-copy:hover
+{
+   background: #d3e3fd;
+   color: #202124;
+}
+
 div.diag-value
 {
    display: inline-block;

@@ -23,6 +23,8 @@ IW_DIAGNOSTIC::IW_DIAGNOSTIC ()
 
 IW_DIAGNOSTIC::~IW_DIAGNOSTIC ()
 {
+   if (m_pContainer)
+      m_pContainer->RemoveEventListener (Rml::EventId::Click, this);
 }
 
 bool IW_DIAGNOSTIC::Initialize (Rml::Element* pContainer)
@@ -34,11 +36,33 @@ bool IW_DIAGNOSTIC::Initialize (Rml::Element* pContainer)
    if (m_pContainer)
    {
       m_pContainer->SetInnerRML (s_sRml);
+      m_pContainer->AddEventListener (Rml::EventId::Click, this);
 
       bResult = CreateWidgets (s_afnCreateWidget, kWIDGET_COUNT);
    }
 
    return bResult;
+}
+
+// Any row's copy button puts that row's value on the clipboard as plain text.
+void IW_DIAGNOSTIC::ProcessEvent (Rml::Event& Event)
+{
+   Rml::Element* pTarget = Event.GetTargetElement ();
+   Rml::Element* pRow    = (pTarget  &&  pTarget->IsClassSet ("diag-copy")) ? pTarget->GetParentNode () : nullptr;
+
+   if (pRow)
+   {
+      Rml::Element* pValue = nullptr;
+
+      for (int nChild = 0; nChild < pRow->GetNumChildren ()  &&  pValue == nullptr; nChild++)
+      {
+         if (pRow->GetChild (nChild)->IsClassSet ("diag-value"))
+            pValue = pRow->GetChild (nChild);
+      }
+
+      if (pValue  &&  Rml::GetSystemInterface ())
+         Rml::GetSystemInterface ()->SetClipboardText (Rml::StringUtilities::DecodeRml (pValue->GetInnerRML ()));
+   }
 }
 
 IW_DIAGNOSTIC_MOVEMENT* IW_DIAGNOSTIC::Movement () const { return static_cast<IW_DIAGNOSTIC_MOVEMENT*> (Widget (kWIDGET_MOVEMENT)); }

@@ -62,7 +62,7 @@ private:
 **                                                   Diagnostic Frame                                                         **
 *******************************************************************************************************************************/
 
-class IW_DIAGNOSTIC : public INSPECTOR_WIDGET
+class IW_DIAGNOSTIC : public INSPECTOR_WIDGET, public Rml::EventListener
 {
 public:
    IW_DIAGNOSTIC ();
@@ -71,6 +71,8 @@ public:
    static INSPECTOR_WIDGET* Create () { return new IW_DIAGNOSTIC (); }
    const char* Id () override { return "diagnostic"; }
    bool Initialize (Rml::Element* pContainer) override;
+
+   void ProcessEvent (Rml::Event& Event) override;
 
    IW_DIAGNOSTIC_MOVEMENT* Movement () const;
    IW_DIAGNOSTIC_POSITION* Position () const;

@@ -8,9 +8,9 @@ namespace RUBIDIUM
 static const char* s_sRml =
 R"rml(
 <div class="diag-title">Movement:</div>
-<div class="diag-row"><div class="diag-label">Speed:</div><div class="diag-value" id="diag-val-speed">--</div></div>
-<div class="diag-row"><div class="diag-label">Rootdist:</div><div class="diag-value" id="diag-val-rootdist">--</div></div>
-<div class="diag-row"><div class="diag-label">Scale:</div><div class="diag-value" id="diag-val-movescale">--</div></div>
+<div class="diag-row"><div class="diag-copy">&#xE14D;</div><div class="diag-label">Speed:</div><div class="diag-value" id="diag-val-speed">--</div></div>
+<div class="diag-row"><div class="diag-copy">&#xE14D;</div><div class="diag-label">Rootdist:</div><div class="diag-value" id="diag-val-rootdist">--</div></div>
+<div class="diag-row"><div class="diag-copy">&#xE14D;</div><div class="diag-label">Scale:</div><div class="diag-value" id="diag-val-movescale">--</div></div>
 )rml";
 
 IW_DIAGNOSTIC_MOVEMENT::IW_DIAGNOSTIC_MOVEMENT () :

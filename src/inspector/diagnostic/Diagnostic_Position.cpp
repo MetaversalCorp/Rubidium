@@ -8,15 +8,15 @@ namespace RUBIDIUM
 static const char* s_sRml =
 R"rml(
 <div class="diag-title">Position:</div>
-<div class="diag-row"><div class="diag-label">Anchor:</div><div class="diag-value" id="diag-val-anchor">--</div></div>
-<div class="diag-row"><div class="diag-label">Latitude:</div><div class="diag-value" id="diag-val-latitude">--</div></div>
-<div class="diag-row"><div class="diag-label">Longitude:</div><div class="diag-value" id="diag-val-longitude">--</div></div>
-<div class="diag-row"><div class="diag-label">Altitude:</div><div class="diag-value" id="diag-val-altsurface">--</div></div>
-<div class="diag-row"><div class="diag-label">FPS:</div><div class="diag-value" id="diag-val-fps">--</div></div>
-<div class="diag-row"><div class="diag-label">Camera:</div><div class="diag-value" id="diag-val-camera">--</div></div>
-<div class="diag-row"><div class="diag-label">Camera (body):</div><div class="diag-value" id="diag-val-camera-body">--</div></div>
-<div class="diag-row"><div class="diag-label">Direction:</div><div class="diag-value" id="diag-val-direction">--</div></div>
-<div class="diag-row"><div class="diag-label">Direction (body):</div><div class="diag-value" id="diag-val-direction-body">--</div></div>
+<div class="diag-row"><div class="diag-copy">&#xE14D;</div><div class="diag-label">Anchor:</div><div class="diag-value" id="diag-val-anchor">--</div></div>
+<div class="diag-row"><div class="diag-copy">&#xE14D;</div><div class="diag-label">Latitude:</div><div class="diag-value" id="diag-val-latitude">--</div></div>
+<div class="diag-row"><div class="diag-copy">&#xE14D;</div><div class="diag-label">Longitude:</div><div class="diag-value" id="diag-val-longitude">--</div></div>
+<div class="diag-row"><div class="diag-copy">&#xE14D;</div><div class="diag-label">Altitude:</div><div class="diag-value" id="diag-val-altsurface">--</div></div>
+<div class="diag-row"><div class="diag-copy">&#xE14D;</div><div class="diag-label">FPS:</div><div class="diag-value" id="diag-val-fps">--</div></div>
+<div class="diag-row"><div class="diag-copy">&#xE14D;</div><div class="diag-label">Camera:</div><div class="diag-value" id="diag-val-camera">--</div></div>
+<div class="diag-row"><div class="diag-copy">&#xE14D;</div><div class="diag-label">Camera (body):</div><div class="diag-value" id="diag-val-camera-body">--</div></div>
+<div class="diag-row"><div class="diag-copy">&#xE14D;</div><div class="diag-label">Direction:</div><div class="diag-value" id="diag-val-direction">--</div></div>
+<div class="diag-row"><div class="diag-copy">&#xE14D;</div><div class="diag-label">Direction (body):</div><div class="diag-value" id="diag-val-direction-body">--</div></div>
 )rml";
 
 static const double RADIANS_TO_DEGREES = 180.0 / 3.14159265358979323846;
@@ -89,7 +89,7 @@ void IW_DIAGNOSTIC_POSITION::Update (const SNEEZE::VIEWPORT::POSITION& Position)
    if (Position.bAnchor)
    {
       std::snprintf (szBuf, sizeof (szBuf),
-         "anchored to '%s' (%s/%s, objectIx %llu) | radius %.0f m",
+         "'%s' (%s/%s, objectIx %llu) | radius %.0f m",
          Position.sAnchor_Name.c_str (),
          Position.sAnchor_Class.c_str (),
          Position.sAnchor_Type.c_str (),
