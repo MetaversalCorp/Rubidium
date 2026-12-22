@@ -267,7 +267,7 @@ Mobile / VR ship as signed APKs (no CPack):
 - **Android:** `apk-android` job -> `rubidium-android-arm64.apk`; local build via `pkg/android/build-apk.sh`
 - **Quest:** `apk-quest` job -> `rubidium-quest.apk` (renamed to `Rubidium-<ver>-quest-arm64.apk` on CDN). The job downloads the UI fonts and packs them as `assets/fonts/` (Inter, JetBrains Mono, Material Symbols). `LoadFonts` exits before the event loop if any of those files is missing. Local build via `scripts/build-android.ps1 -Quest`, which copies `deps/fonts` the same way.
 
-Quest uses `AndroidManifest-quest.xml` (OpenXR / `com.oculus.intent.category.VR`), min SDK 29, and `-DRUBIDIUM_PLATFORM=quest-arm64`.
+Quest uses `AndroidManifest-quest.xml` (OpenXR / `com.oculus.intent.category.VR`), min SDK 29, and `-DRUBIDIUM_PLATFORM=quest-arm64`. The Quest manifest sets `android:installLocation="auto"`, declares `com.oculus.permission.HAND_TRACKING` with `oculus.software.handtracking`, declares Vulkan 1.0 (`android.hardware.vulkan.version` `0x400003`) and optional GLES 3.1, declares Meta VR OS SDK `uses-metavr-sdk` min 201 / target 207, and includes the Khronos OpenXR broker queries. The Quest APK ships `libopenxr_loader.so`; MainActivity loads that library before SDL3.
 
 Rubidium also builds a standalone `RubidiumSetup` updater executable on
 desktop platforms.

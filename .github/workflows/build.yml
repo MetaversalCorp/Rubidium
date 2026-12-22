@@ -1541,6 +1541,9 @@ jobs:
           fi
           cp Sneeze/libs-android/ANARI-SDK/install/lib/libanari.so build/runtime-libs/
           cp Sneeze/libs-android/Halogen/install/lib/libanari_library_halogen.so build/runtime-libs/
+          # Meta store upload looks for the Khronos OpenXR loader shared library.
+          test -f Sneeze/libs-android/OpenXR-SDK/install/lib/libopenxr_loader.so
+          cp Sneeze/libs-android/OpenXR-SDK/install/lib/libopenxr_loader.so build/runtime-libs/
           LIBCXX_SO=$(find "$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt" \
              -path "*/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" \
              | head -1)

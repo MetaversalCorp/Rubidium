@@ -300,9 +300,11 @@ function Invoke-AndroidApk {
    $sdlSo = Join-Path $RubidiumLibsDir 'SDL3\install\lib\libSDL3.so'
    $anariSo = Join-Path $SneezeLibsDir 'ANARI-SDK\install\lib\libanari.so'
    $halogenSo = Join-Path $SneezeLibsDir 'Halogen\install\lib\libanari_library_halogen.so'
+   $openxrSo = Join-Path $SneezeLibsDir 'OpenXR-SDK\install\lib\libopenxr_loader.so'
    foreach ($p in @($sdlSo, $anariSo, $halogenSo)) {
       if (-not (Test-Path $p)) { throw "Missing $p" }
    }
+   if ($IsQuest -and -not (Test-Path $openxrSo)) { throw "Missing $openxrSo" }
    $libcxx = Get-ChildItem -Path (Join-Path $Ndk 'toolchains\llvm\prebuilt') -Recurse -Filter 'libc++_shared.so' |
       Where-Object { $_.FullName -match 'aarch64-linux-android\\libc\+\+_shared\.so$' } |
       Select-Object -First 1
@@ -337,6 +339,9 @@ function Invoke-AndroidApk {
    Copy-Item $sdlSo (Join-Path $stage 'lib\arm64-v8a\libSDL3.so')
    Copy-Item $anariSo (Join-Path $stage 'lib\arm64-v8a\libanari.so')
    Copy-Item $halogenSo (Join-Path $stage 'lib\arm64-v8a\libanari_library_halogen.so')
+   if ($IsQuest) {
+      Copy-Item $openxrSo (Join-Path $stage 'lib\arm64-v8a\libopenxr_loader.so')
+   }
    Copy-Item $libcxx.FullName (Join-Path $stage 'lib\arm64-v8a\libc++_shared.so')
    Copy-Item (Join-Path $fontsSrc '*') (Join-Path $stage 'assets\fonts') -Recurse -Force
    $vpsJson = Join-Path $pkg 'vps.json'
