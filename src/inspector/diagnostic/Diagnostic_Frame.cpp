@@ -68,8 +68,7 @@ void IW_DIAGNOSTIC::ProcessEvent (Rml::Event& Event)
 IW_DIAGNOSTIC_MOVEMENT* IW_DIAGNOSTIC::Movement () const { return static_cast<IW_DIAGNOSTIC_MOVEMENT*> (Widget (kWIDGET_MOVEMENT)); }
 IW_DIAGNOSTIC_POSITION* IW_DIAGNOSTIC::Position () const { return static_cast<IW_DIAGNOSTIC_POSITION*> (Widget (kWIDGET_POSITION)); }
 
-// Mirrors CommaGroup in Sneeze's Compositor.cpp (the MOVE log), which is private
-// to the engine. MSVC's printf has no grouping flag, so group by hand.
+// MSVC's printf has no grouping flag, so group by hand.
 std::string IW_DIAGNOSTIC::CommaGroup (double dValue, int nDecimals)
 {
    char szRaw[64];

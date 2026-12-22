@@ -85,7 +85,6 @@ void IW_DIAGNOSTIC_POSITION::Update (const SNEEZE::VIEWPORT::POSITION& Position)
 {
    char szBuf[256];
 
-   // Same text as the compositor's ANCHOR log line.
    if (Position.bAnchor)
    {
       std::snprintf (szBuf, sizeof (szBuf),
