@@ -112,7 +112,6 @@ void IW_NETWORK_BODY::OnFileDeleted (SNEEZE::FILE* pFile)
 {
    if (m_pDetailFile == pFile)
    {
-      m_pDetailFile->Detach ();
       m_pDetailFile = nullptr;
 
       if (m_bDetailsVisible)

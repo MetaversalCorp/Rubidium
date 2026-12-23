@@ -383,6 +383,11 @@ div.diag-section
    width: 720dp;
 }
 
+#diag-position div.diag-label
+{
+   width: 120dp;
+}
+
 div.diag-title
 {
    display: block;
@@ -404,6 +409,25 @@ div.diag-label
    width: 100dp;
    font-size: 12dp;
    color: #808689;
+}
+
+div.diag-copy
+{
+   float: right;
+   width: 18dp;
+   height: 18dp;
+   text-align: center;
+   cursor: pointer;
+   border-radius: 2dp;
+   font-family: "Material Symbols Outlined";
+   font-size: 14dp;
+   color: #5f6368;
+}
+
+div.diag-copy:hover
+{
+   background: #d3e3fd;
+   color: #202124;
 }
 
 div.diag-value

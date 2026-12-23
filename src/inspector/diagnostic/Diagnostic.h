@@ -26,8 +26,6 @@ public:
 
 private:
    Rml::Element* m_pSpeed;
-   Rml::Element* m_pAltSurface;
-   Rml::Element* m_pAltPlanet;
    Rml::Element* m_pRootDist;
    Rml::Element* m_pMoveScale;
 };
@@ -52,13 +50,19 @@ private:
    Rml::Element* m_pAnchor;
    Rml::Element* m_pLatitude;
    Rml::Element* m_pLongitude;
+   Rml::Element* m_pAltSurface;
+   Rml::Element* m_pFps;
+   Rml::Element* m_pCamera;
+   Rml::Element* m_pCamera_Body;
+   Rml::Element* m_pDirection;
+   Rml::Element* m_pDirection_Body;
 };
 
 /*******************************************************************************************************************************
 **                                                   Diagnostic Frame                                                         **
 *******************************************************************************************************************************/
 
-class IW_DIAGNOSTIC : public INSPECTOR_WIDGET
+class IW_DIAGNOSTIC : public INSPECTOR_WIDGET, public Rml::EventListener
 {
 public:
    IW_DIAGNOSTIC ();
@@ -68,8 +72,12 @@ public:
    const char* Id () override { return "diagnostic"; }
    bool Initialize (Rml::Element* pContainer) override;
 
+   void ProcessEvent (Rml::Event& Event) override;
+
    IW_DIAGNOSTIC_MOVEMENT* Movement () const;
    IW_DIAGNOSTIC_POSITION* Position () const;
+
+   static std::string CommaGroup (double dValue, int nDecimals);
 
    enum eWIDGET
    {
