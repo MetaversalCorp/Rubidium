@@ -129,6 +129,8 @@ public:
       m_bUrlPopupOpen (false),
       m_nUrlPopupHover (-1),
       m_bUrlPopupKeyed (false),
+      m_bUrlPopupTyped (false),
+      m_bUrlPopupMute (false),
       m_nUrlRowHeight (0),
       m_hFontEdit (NULL),
       m_hwndSetting (NULL),
@@ -1603,7 +1605,9 @@ public:
       if (m_bUrlPopupOpen  &&  m_bUrlPopupKeyed  &&  m_nUrlPopupHover >= 0  &&  m_nUrlPopupHover < static_cast<int>(m_asUrlPopup.size ()))
       {
          sUrl = m_asUrlPopup[m_nUrlPopupHover];
+         m_bUrlPopupMute = true;
          SetWindowTextA (m_hEdit, sUrl.c_str ());
+         m_bUrlPopupMute = false;
       }
       else
       {
@@ -1630,9 +1634,19 @@ public:
       return nRows;
    }
 
-   void ShowUrlPopup ()
+   void ShowUrlPopup (bool bFilter)
    {
-      m_asUrlPopup = APPNATIVE::GetInstance ()->UrlHistory ();
+      if (bFilter)
+      {
+         std::string sQuery;
+
+         GetEditUrl (sQuery);
+         m_asUrlPopup = APPNATIVE::GetInstance ()->UrlHistory_Match (sQuery);
+      }
+      else
+      {
+         m_asUrlPopup = APPNATIVE::GetInstance ()->UrlHistory ();
+      }
 
       if (m_hUrlPopup  &&  !m_asUrlPopup.empty ()  &&  m_nUrlRowHeight > 0)
       {
@@ -1653,6 +1667,10 @@ public:
          SetWindowPos (m_hUrlPopup, HWND_TOPMOST, ptTopLeft.x, ptTopLeft.y + nGap, nWidth, nHeight,
             SWP_NOACTIVATE | SWP_SHOWWINDOW);
          InvalidateRect (m_hUrlPopup, NULL, TRUE);
+      }
+      else
+      {
+         HideUrlPopup ();
       }
    }
 
@@ -1675,7 +1693,9 @@ public:
       {
          std::string sUrl = m_asUrlPopup[nRow];
 
+         m_bUrlPopupMute = true;
          SetWindowTextA (m_hEdit, sUrl.c_str ());
+         m_bUrlPopupMute = false;
          HideUrlPopup ();
          Navigate (sUrl);
          SetFocus (m_hWnd);   // return keyboard focus to the frame so WASD navigation resumes (the Edit keeps focus otherwise and the canvas is WS_EX_NOACTIVATE)
@@ -1689,7 +1709,7 @@ public:
       {
          if (nDirection > 0)
          {
-            ShowUrlPopup ();
+            ShowUrlPopup (m_bUrlPopupTyped);
 
             if (m_bUrlPopupOpen  &&  UrlPopupVisibleRows () > 0)
             {
@@ -1904,7 +1924,7 @@ public:
          // avoid a double-open. Falls through to DefSubclassProc so the caret
          // still positions normally.
          if (GetFocus () == hWnd  &&  !pImpl->m_bUrlPopupOpen)
-            pImpl->ShowUrlPopup ();
+            pImpl->ShowUrlPopup (false);
       }
       else if (message == WM_CHAR)
       {
@@ -1959,6 +1979,8 @@ public:
    bool                          m_bUrlPopupOpen;
    int                           m_nUrlPopupHover; // highlighted history row (-1 = none)
    bool                          m_bUrlPopupKeyed; // highlight was chosen with the arrow keys and nothing typed since
+   bool                          m_bUrlPopupTyped; // true after the user edits the bar; filter the dropdown from then on
+   bool                          m_bUrlPopupMute;  // true while the bar text is set programmatically
    int                           m_nUrlRowHeight;  // pixel height of one history row
    std::vector<std::string>      m_asUrlPopup;     // history snapshot shown while open
    HFONT                         m_hFontEdit;
@@ -2107,11 +2129,25 @@ LRESULT CALLBACK APPFRAME_NATIVE::WndProc (HWND hWnd, UINT message, WPARAM wPara
 
             case IDC_URL_EDIT:
                if (nNotifyCode == EN_SETFOCUS)
-                  pImpl->ShowUrlPopup ();
+               {
+                  pImpl->m_bUrlPopupTyped = false;
+                  pImpl->ShowUrlPopup (false);
+               }
                else if (nNotifyCode == EN_KILLFOCUS)
+               {
+                  pImpl->m_bUrlPopupTyped = false;
                   pImpl->HideUrlPopup ();
+               }
                else if (nNotifyCode == EN_CHANGE)
+               {
                   pImpl->m_bUrlPopupKeyed = false;
+
+                  if (!pImpl->m_bUrlPopupMute  &&  GetFocus () == pImpl->m_hEdit)
+                  {
+                     pImpl->m_bUrlPopupTyped = true;
+                     pImpl->ShowUrlPopup (true);
+                  }
+               }
                break;
 
             case IDM_WINDOW_PERSISTENT:

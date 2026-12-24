@@ -420,9 +420,9 @@ void APPFRAME_SDL::Chrome_OnUrlSubmit (const std::string& sUrl)
    }
 }
 
-std::vector<std::string> APPFRAME_SDL::Chrome_UrlHistory () const
+std::vector<std::string> APPFRAME_SDL::Chrome_UrlHistory (const std::string& sQuery) const
 {
-   return APPNATIVE::GetInstance ()->UrlHistory ();
+   return APPNATIVE::GetInstance ()->UrlHistory_Match (sQuery);
 }
 
 void APPFRAME_SDL::Chrome_OnExit ()

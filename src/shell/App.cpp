@@ -157,7 +157,7 @@ void APP::SaveSettings () const
 }
 
 // Maximum number of address-bar history entries retained in settings.json.
-static const size_t kURL_HISTORY_MAX = 25;
+static const size_t kURL_HISTORY_MAX = 100;
 
 std::vector<std::string> APP::UrlHistory () const
 {
@@ -171,6 +171,35 @@ std::vector<std::string> APP::UrlHistory () const
       {
          if (jEntry.is_string ())
             asUrl.push_back (jEntry.get<std::string> ());
+      }
+   }
+
+   return asUrl;
+}
+
+std::vector<std::string> APP::UrlHistory_Match (const std::string& sQuery) const
+{
+   std::vector<std::string> asUrl;
+   std::vector<std::string> asHistory = UrlHistory ();
+   std::string              sNeedle;
+   size_t                   nFirst = sQuery.find_first_not_of (" \t\r\n");
+   size_t                   nLast  = sQuery.find_last_not_of  (" \t\r\n");
+
+   if (nFirst != std::string::npos)
+      sNeedle = UTILS::ToLowerEx (sQuery.substr (nFirst, nLast - nFirst + 1));
+
+   if (sNeedle.empty ())
+   {
+      asUrl = asHistory;
+   }
+   else
+   {
+      for (size_t nUrl = 0; nUrl < asHistory.size (); nUrl++)
+      {
+         std::string sHaystack = UTILS::ToLowerEx (asHistory[nUrl]);
+
+         if (sHaystack.find (sNeedle) != std::string::npos)
+            asUrl.push_back (asHistory[nUrl]);
       }
    }
 

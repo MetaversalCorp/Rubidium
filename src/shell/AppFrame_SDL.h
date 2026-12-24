@@ -63,7 +63,7 @@ public:
    void Chrome_OnSettings ()                         override;
    void Chrome_OnReleaseNotes ()                     override;
    void Chrome_OnUpdate ()                           override;
-   std::vector<std::string> Chrome_UrlHistory () const override;
+   std::vector<std::string> Chrome_UrlHistory (const std::string& sQuery) const override;
 
 
    // True if nWindowID is this frame's chrome window or its active tab's

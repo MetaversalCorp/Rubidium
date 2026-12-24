@@ -38,7 +38,8 @@ namespace RUBIDIUM
       virtual void Chrome_OnExit      ()                       = 0;
 
       // Persisted address-bar history (most-recent first) for the URL dropdown.
-      virtual std::vector<std::string> Chrome_UrlHistory () const = 0;
+      // sQuery filters by case-insensitive substring; empty returns the full list.
+      virtual std::vector<std::string> Chrome_UrlHistory (const std::string& sQuery) const = 0;
 
       // Ellipsis menu actions (mirrors the Win32 popup menu).
       virtual void Chrome_OnNewWindow      (SNEEZE::CONTEXT::eSESSION eSession) = 0;

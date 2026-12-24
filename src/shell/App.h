@@ -64,8 +64,12 @@ namespace RUBIDIUM
       void SaveSettings () const;
 
       // === URL history (persisted under "url_history" in settings.json,
-      //     most-recent first). Shared by every chrome's address-bar dropdown.
+      //     unique, most-recent first, capped at 100). Shared by every chrome's
+      //     address-bar dropdown. UrlHistory_Match returns the entries whose
+      //     text contains sQuery (case-insensitive); an empty query returns
+      //     the full list.
       std::vector<std::string> UrlHistory ()     const;
+      std::vector<std::string> UrlHistory_Match (const std::string& sQuery) const;
       void                     UrlHistory_Add (const std::string& sUrl);
 
       // === Movement speed (WASD travel distance)
