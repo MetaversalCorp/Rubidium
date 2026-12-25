@@ -363,78 +363,177 @@ div.log-line
    padding: 1dp 0;
 }
 
-div.diag-section
+/* Compositor tab: one sheet of collapsible sections that scrolls as a whole.
+   Numbers sit in fixed right-aligned columns, so digits line up down a
+   section and under the Camera X / Y / Z / W headings, wide enough for a
+   galactic coordinate in km; each unit has its own column. A row's copy
+   button shows only under the pointer; a section's, in its header, always. */
+div.comp-sheet
 {
    display: block;
+   flex-grow: 1;
+   min-height: 0;
+   overflow: auto;
+   padding-bottom: 12dp;
+}
+
+div.comp-sheet div.detail-section
+{
+   display: flex;
+   align-items: center;
+   margin: 12dp 0 0 0;
+   padding: 6dp 10dp;
+}
+
+span.comp-title
+{
+   flex-grow: 1;
+   padding-left: 4dp;
+}
+
+div.comp-copy-section
+{
    flex-shrink: 0;
-   width: 320dp;
-   margin: 12dp;
-   padding: 8dp 12dp;
-   background: #ffffff;
-   border-width: 1px;
-   border-color: #D4E3FD;
-   border-radius: 4dp;
-   box-sizing: border-box;
-}
-
-/* Position box: wide enough for the full ANCHOR line on one row. */
-#diag-position.diag-section
-{
-   width: 720dp;
-}
-
-#diag-position div.diag-label
-{
-   width: 120dp;
-}
-
-div.diag-title
-{
-   display: block;
-   padding-bottom: 8dp;
-   font-size: 12dp;
-   font-weight: bold;
-   color: #202124;
-}
-
-div.diag-row
-{
-   display: block;
-   padding: 2dp 0;
-}
-
-div.diag-label
-{
-   display: inline-block;
-   width: 100dp;
-   font-size: 12dp;
-   color: #808689;
-}
-
-div.diag-copy
-{
-   float: right;
    width: 18dp;
    height: 18dp;
+   line-height: 18dp;
    text-align: center;
    cursor: pointer;
    border-radius: 2dp;
    font-family: "Material Symbols Outlined";
    font-size: 14dp;
-   color: #5f6368;
+   font-weight: normal;
+   color: #5F6368;
 }
 
-div.diag-copy:hover
+div.comp-copy-section:hover
 {
    background: #d3e3fd;
    color: #202124;
 }
 
-div.diag-value
+#comp-time div.detail-section
 {
-   display: inline-block;
+   margin-top: 0;
+}
+
+div.comp-row
+{
+   display: flex;
+   align-items: center;
+   height: 24dp;
+   padding: 0 10dp;
+   border-bottom-width: 1px;
+   border-bottom-color: #F1F3F4;
+   white-space: nowrap;
+   box-sizing: border-box;
+}
+
+div.comp-row:hover
+{
+   background: #F8FAFD;
+}
+
+div.comp-row.comp-head,
+div.comp-row.comp-head:hover
+{
+   background: #F8FAFD;
+   border-bottom-color: #D4E3FD;
+}
+
+div.comp-label
+{
+   flex-shrink: 0;
+   width: 130dp;
+   font-size: 12dp;
+   color: #5F6368;
+}
+
+div.comp-value
+{
+   flex-shrink: 0;
+   width: 220dp;
+   text-align: right;
    font-family: "JetBrains Mono";
    font-size: 12dp;
+   color: #202124;
+}
+
+div.comp-value.comp-text
+{
+   width: auto;
+   text-align: left;
+}
+
+div.comp-value.comp-name
+{
+   width: 220dp;
+}
+
+div.comp-value.comp-class
+{
+   width: 90dp;
+}
+
+div.comp-value.comp-type
+{
+   width: 120dp;
+}
+
+div.comp-value.comp-object
+{
+   width: 110dp;
+}
+
+div.comp-value.comp-w
+{
+   width: 110dp;
+}
+
+div.comp-blank
+{
+   flex-shrink: 0;
+   width: 110dp;
+}
+
+div.comp-head div.comp-value
+{
+   color: #808689;
+}
+
+div.comp-unit
+{
+   flex-shrink: 0;
+   width: 40dp;
+   padding-left: 6dp;
+   font-size: 12dp;
+   color: #808689;
+   box-sizing: border-box;
+}
+
+div.comp-copy
+{
+   flex-shrink: 0;
+   width: 18dp;
+   height: 18dp;
+   line-height: 18dp;
+   margin-left: 4dp;
+   text-align: center;
+   cursor: pointer;
+   border-radius: 2dp;
+   font-family: "Material Symbols Outlined";
+   font-size: 14dp;
+   color: #00000000;
+}
+
+div.comp-row:hover div.comp-copy
+{
+   color: #5F6368;
+}
+
+div.comp-row div.comp-copy:hover
+{
+   background: #d3e3fd;
    color: #202124;
 }
 

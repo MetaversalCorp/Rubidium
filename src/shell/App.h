@@ -83,7 +83,6 @@ namespace RUBIDIUM
       static constexpr int   kMovementSpeedMin     = 1;
       static constexpr int   kMovementSpeedMax     = 50;
       static constexpr int   kMovementSpeedDefault = 25;   // startup / '/' reset position
-      static constexpr int   kMovementSpeedUnity   = 38;   // position that maps to 1.0x scale
       static constexpr float kMovementSpeedBase    = 1.15f;
 
       int   MovementSpeedPosition () const;

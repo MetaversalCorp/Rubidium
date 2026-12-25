@@ -49,7 +49,7 @@
     <Filter Include="src\inspector\security">
       <UniqueIdentifier>{DA075B2A-F364-4060-AD70-E7E5FB3C5007}</UniqueIdentifier>
     </Filter>
-    <Filter Include="src\inspector\diagnostic">
+    <Filter Include="src\inspector\compositor">
       <UniqueIdentifier>{DA075B2A-F364-4060-AD70-E7E5FB3C500B}</UniqueIdentifier>
     </Filter>
     <Filter Include="src\rmlui_sdl">
@@ -244,14 +244,29 @@
     <ClCompile Include="..\src\inspector\security\Security_Preview.cpp">
       <Filter>src\inspector\security</Filter>
     </ClCompile>
-    <ClCompile Include="..\src\inspector\diagnostic\Diagnostic_Frame.cpp">
-      <Filter>src\inspector\diagnostic</Filter>
+    <ClCompile Include="..\src\inspector\compositor\Compositor_Anchors.cpp">
+      <Filter>src\inspector\compositor</Filter>
     </ClCompile>
-    <ClCompile Include="..\src\inspector\diagnostic\Diagnostic_Movement.cpp">
-      <Filter>src\inspector\diagnostic</Filter>
+    <ClCompile Include="..\src\inspector\compositor\Compositor_Camera.cpp">
+      <Filter>src\inspector\compositor</Filter>
     </ClCompile>
-    <ClCompile Include="..\src\inspector\diagnostic\Diagnostic_Position.cpp">
-      <Filter>src\inspector\diagnostic</Filter>
+    <ClCompile Include="..\src\inspector\compositor\Compositor_Frame.cpp">
+      <Filter>src\inspector\compositor</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\inspector\compositor\Compositor_Location.cpp">
+      <Filter>src\inspector\compositor</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\inspector\compositor\Compositor_Movement.cpp">
+      <Filter>src\inspector\compositor</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\inspector\compositor\Compositor_Rendering.cpp">
+      <Filter>src\inspector\compositor</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\inspector\compositor\Compositor_Time.cpp">
+      <Filter>src\inspector\compositor</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\inspector\compositor\Compositor_View.cpp">
+      <Filter>src\inspector\compositor</Filter>
     </ClCompile>
     <ClCompile Include="..\src\rmlui_sdl\RmlUi_SDL.cpp">
       <Filter>src\rmlui_sdl</Filter>
@@ -397,8 +412,8 @@
     <ClInclude Include="..\src\inspector\security\Security.h">
       <Filter>src\inspector\security</Filter>
     </ClInclude>
-    <ClInclude Include="..\src\inspector\diagnostic\Diagnostic.h">
-      <Filter>src\inspector\diagnostic</Filter>
+    <ClInclude Include="..\src\inspector\compositor\Compositor.h">
+      <Filter>src\inspector\compositor</Filter>
     </ClInclude>
     <ClInclude Include="..\src\rmlui_sdl\RmlUi_SDL.h">
       <Filter>src\rmlui_sdl</Filter>

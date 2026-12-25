@@ -412,6 +412,16 @@ div.section-note
    white-space: nowrap;
 }
 
+div.section-side
+{
+   flex: 1 1 0dp;
+}
+
+div.section-end
+{
+   text-align: right;
+}
+
 div.defaults-row
 {
    display: flex;
@@ -499,8 +509,9 @@ div.defaults-note
          </div>
          <div class="block-gap"></div>
          <div class="section-row">
-            <div class="section-title">Time Scale</div>
-            <div class="section-note" id="time-value"></div>
+            <div class="section-title section-side">Time Scale</div>
+            <div class="section-note" id="mtc-value"></div>
+            <div class="section-note section-side section-end" id="time-value"></div>
          </div>
          <div class="card">
             <div class="card-info">
@@ -584,6 +595,7 @@ div.defaults-note
       m_pTimeScaleInput (nullptr),
       m_pTimeScaleValue (nullptr),
       m_pTimeValue    (nullptr),
+      m_pMtcValue     (nullptr),
       m_pTrailInput   (nullptr),
       m_pTrailValue   (nullptr),
       m_pBtnDefaults  (nullptr),
@@ -760,12 +772,13 @@ div.defaults-note
             m_pTimeScaleInput = pDoc->GetElementById ("timescale-input");
             m_pTimeScaleValue = pDoc->GetElementById ("timescale-value");
             m_pTimeValue     = pDoc->GetElementById ("time-value");
+            m_pMtcValue      = pDoc->GetElementById ("mtc-value");
             m_pTrailInput    = pDoc->GetElementById ("trail-input");
             m_pTrailValue    = pDoc->GetElementById ("trail-value");
             m_pBtnDefaults   = pDoc->GetElementById ("btn-defaults");
             m_pDefaultsNote  = pDoc->GetElementById ("defaults-note");
 
-            if (m_pNavStartup && m_pNavMovement && m_pNavAbout && m_pHomeValue && m_pHomeInput && m_pBtnChange && m_pSpeedInput && m_pAmbientInput && m_pAmbientValue && m_pSpreadInput && m_pSpreadValue && m_pTimeScaleInput && m_pTimeScaleValue && m_pTimeValue && m_pTrailInput && m_pTrailValue && m_pBtnDefaults && m_pDefaultsNote)
+            if (m_pNavStartup && m_pNavMovement && m_pNavAbout && m_pHomeValue && m_pHomeInput && m_pBtnChange && m_pSpeedInput && m_pAmbientInput && m_pAmbientValue && m_pSpreadInput && m_pSpreadValue && m_pTimeScaleInput && m_pTimeScaleValue && m_pTimeValue && m_pMtcValue && m_pTrailInput && m_pTrailValue && m_pBtnDefaults && m_pDefaultsNote)
             {
                m_pHomeValue->SetInnerRML (UTILS::Escape (HomeUrl ()));
 
@@ -985,29 +998,42 @@ div.defaults-note
       }
    }
 
-   // The tab's simulated time, right of the Time Scale title, e.g.
-   // "2027-01-01 00:00:00 UTC". Called every frame; the element is only
-   // rewritten when the shown second changes.
+   // The tab's simulated time on the Time Scale title line: MTC in the middle,
+   // e.g. "25.5.1 00:78:80", and UTC on the right, e.g. "2027-01-01 00:00:00
+   // UTC". Called every frame; the elements are only rewritten, and the window
+   // drawn, when a shown second changes.
    void RefreshTime ()
    {
-      if (m_pTimeValue  &&  m_pViewport  &&  m_Window.IsVisible ())
+      if (m_pTimeValue  &&  m_pMtcValue  &&  m_pViewport  &&  m_Window.IsVisible ())
       {
-         std::string sTime = SNEEZE::VIEWPORT::Time_Format (m_pViewport->Time ());
+         int64_t                ttNow = m_pViewport->Time ();
+         std::string            sTime = SNEEZE::VIEWPORT::Time_Format (ttNow);
+         std::string            sMtc  = ECLIPS3::Text_From_Mt (ECLIPS3::Mt_From_Tt (ttNow));
+         std::string::size_type nDot  = sMtc.rfind ('.');
 
-         if (sTime != m_sTime)
+         if (nDot != std::string::npos)
+            sMtc.erase (nDot);
+
+         if (sTime != m_sTime  ||  sMtc != m_sMtc)
          {
-            SNEEZE::ENGINE::UI_GUARD uiGuard;   // serialize process-global RmlUi access
+            {
+               SNEEZE::ENGINE::UI_GUARD uiGuard;   // serialize process-global RmlUi access
 
-            std::string sShown = sTime;
-            size_t      nPos   = sShown.find ('T');
+               std::string sShown = sTime;
+               size_t      nPos   = sShown.find ('T');
 
-            if (nPos != std::string::npos)
-               sShown[nPos] = ' ';
-            if (!sShown.empty ()  &&  sShown.back () == 'Z')
-               sShown.replace (sShown.size () - 1, 1, " UTC");
+               if (nPos != std::string::npos)
+                  sShown[nPos] = ' ';
+               if (!sShown.empty ()  &&  sShown.back () == 'Z')
+                  sShown.replace (sShown.size () - 1, 1, " UTC");
 
-            m_pTimeValue->SetInnerRML (sShown);
-            m_sTime = sTime;
+               m_pTimeValue->SetInnerRML (sShown);
+               m_pMtcValue ->SetInnerRML (sMtc + " MTC");
+               m_sTime = sTime;
+               m_sMtc  = sMtc;
+            }
+
+            m_Window.Render ();
          }
       }
    }
@@ -1189,11 +1215,13 @@ div.defaults-note
    Rml::Element* m_pTimeScaleInput;
    Rml::Element* m_pTimeScaleValue;
    Rml::Element* m_pTimeValue;
+   Rml::Element* m_pMtcValue;
    Rml::Element* m_pTrailInput;
    Rml::Element* m_pTrailValue;
    Rml::Element* m_pBtnDefaults;
    Rml::Element* m_pDefaultsNote;
    std::string   m_sTime;
+   std::string   m_sMtc;
    bool          m_bEditing;
    bool          m_bRefresh;
    void*         m_pOwner;

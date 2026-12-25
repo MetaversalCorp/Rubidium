@@ -303,10 +303,8 @@ void APP::User_Default (const SNEEZE::ENGINE::USER_DEFAULT& Default)
 float APP::MovementScale () const
 {
    // Geometric mapping so equal position steps feel like equal speed changes:
-   // kMovementSpeedUnity maps to 1.0x, positions below slow down, above speed up.
-   // The unity anchor sits above the default position, so the default lands at a
-   // moderate pace rather than full speed.
-   return std::pow (kMovementSpeedBase, static_cast<float> (MovementSpeedPosition () - kMovementSpeedUnity));
+   // kMovementSpeedDefault maps to 1.0x, positions below slow down, above speed up.
+   return std::pow (kMovementSpeedBase, static_cast<float> (MovementSpeedPosition () - kMovementSpeedDefault));
 }
 
 std::string const & APP::sFontFamily () const &

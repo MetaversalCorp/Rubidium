@@ -610,9 +610,14 @@ set (INSPECTOR_SOURCES
    inspector/security/Security_Frame.cpp
    inspector/security/Security_Containers.cpp
    inspector/security/Security_Preview.cpp
-   inspector/diagnostic/Diagnostic_Frame.cpp
-   inspector/diagnostic/Diagnostic_Movement.cpp
-   inspector/diagnostic/Diagnostic_Position.cpp
+   inspector/compositor/Compositor_Anchors.cpp
+   inspector/compositor/Compositor_Camera.cpp
+   inspector/compositor/Compositor_Frame.cpp
+   inspector/compositor/Compositor_Location.cpp
+   inspector/compositor/Compositor_Movement.cpp
+   inspector/compositor/Compositor_Rendering.cpp
+   inspector/compositor/Compositor_Time.cpp
+   inspector/compositor/Compositor_View.cpp
 )
 set (INSPECTOR_HEADERS
    inspector/InspectorRml.h
@@ -627,7 +632,7 @@ set (INSPECTOR_HEADERS
    inspector/memory/Memory.h
    inspector/storage/Storage.h
    inspector/security/Security.h
-   inspector/diagnostic/Diagnostic.h
+   inspector/compositor/Compositor.h
 )
 set (SETTINGS_UI_SOURCES
    settings_ui/SettingsRml.cpp

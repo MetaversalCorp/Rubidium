@@ -23,6 +23,10 @@ using namespace RUBIDIUM;
 
 static constexpr char* g_szLogLevels[LOGGER::kLOGLEVEL_COUNT] = { "trace", "info", "warning", "error", "off" };
 
+// The loop wakes at least this often with no input, so windows that show a
+// running clock (the inspector's Compositor tab, the Settings time) refresh.
+static constexpr DWORD IDLE_WAKE_MS = 100;
+
 static std::string GetAppDataDir ()
 {
    std::string sPath;
@@ -195,7 +199,7 @@ public:
             for (APPFRAME* pAppFrame : m_apAppFrame)
                pAppFrame->ProcessInput ();
 
-            MsgWaitForMultipleObjects (0, nullptr, FALSE, INFINITE, QS_ALLINPUT);
+            MsgWaitForMultipleObjects (0, nullptr, FALSE, IDLE_WAKE_MS, QS_ALLINPUT);
          }
       }
 
