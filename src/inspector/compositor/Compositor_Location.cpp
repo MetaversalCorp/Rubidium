@@ -128,18 +128,18 @@ std::vector<std::string> IW_COMPOSITOR_LOCATION::Row (const Rml::Element* pRow) 
    return asResult;
 }
 
-// Radians and metres.
+// Degrees and metres.
 nlohmann::ordered_json IW_COMPOSITOR_LOCATION::Json () const
 {
    const SNEEZE::VIEWPORT::POSITION& Position = m_Position;
    nlohmann::ordered_json            jResult  = nlohmann::ordered_json::object ();
 
-   jResult["dLatitude"]  = Position.dLatitude;
-   jResult["dLongitude"] = Position.dLongitude;
+   jResult["dLatitude"]  = Position.dLatitude  * RADIANS_TO_DEGREES;
+   jResult["dLongitude"] = Position.dLongitude * RADIANS_TO_DEGREES;
    jResult["dAltitude"]  = Position.dAltitude;
    jResult["dSeaLevel"]  = Position.dSeaLevel;
-   jResult["dHeading"]   = Position.dHeading;
-   jResult["dPitch"]     = Position.dPitch;
+   jResult["dHeading"]   = Position.dHeading   * RADIANS_TO_DEGREES;
+   jResult["dPitch"]     = Position.dPitch     * RADIANS_TO_DEGREES;
 
    if (!Position.bHeading)
       jResult["dHeading"] = nullptr;
