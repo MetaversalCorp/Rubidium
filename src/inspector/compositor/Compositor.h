@@ -276,12 +276,14 @@ private:
    Rml::Element*              m_pTimeScale;
    Rml::Element*              m_pTrailLength;
    Rml::Element*              m_pAmbient;
+   Rml::Element*              m_pZoom;
    Rml::Element*              m_apUp[3];
    Rml::Element*              m_apUp_Local[3];
    float                      m_fSpread;
    float                      m_fTimeScale;
    float                      m_fTrailLength;
    float                      m_fAmbient;
+   float                      m_fZoom;
    SNEEZE::VIEWPORT::POSITION m_Position;
 };
 

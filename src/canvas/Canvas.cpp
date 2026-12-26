@@ -12,6 +12,7 @@ CANVAS::CANVAS (LOGGER* pLogger, std::string sName) :
    dScrollY (0.0f),
    bKeySpace (false), bKeyPlus (false), bKeyMinus (false), bKeySlash (false),
    bKeyA (false), bKeyS (false), bKeyD (false), bKeyW (false),
+   bKeyQ (false), bKeyE (false), bKeyStar (false),
    bKeyCtrl (false), bKeyShift (false),
    m_pWindow (nullptr),
    m_pSDLRenderer (nullptr),
@@ -21,8 +22,9 @@ CANVAS::CANVAS (LOGGER* pLogger, std::string sName) :
    m_bOwnsWindow (false),
    m_nWidth_Pending (0), m_nHeight_Pending (0),
    m_nChildX (0), m_nChildY (0), m_nChildW (-1), m_nChildH (-1),
-   m_bPrevPlus (false), m_bPrevMinus (false), m_bPrevSlash (false),
+   m_bPrevPlus (false), m_bPrevMinus (false), m_bPrevSlash (false), m_bPrevStar (false),
    m_bPrevLeft (false),
+   m_dScrollY_Zoom (0.0f),
    m_bMouseStale (false)
 #ifdef TEMPORARY_DIGIT_KEYS
    , m_nDigitsPrev (0)
@@ -197,20 +199,34 @@ void CANVAS::ApplyMovementKeyEvent (SDL_Event& Event)
    if (Event.key.key == SDLK_S)      bKeyS     = bDown;
    if (Event.key.key == SDLK_D)      bKeyD     = bDown;
    if (Event.key.key == SDLK_W)      bKeyW     = bDown;
+   if (Event.key.key == SDLK_Q)      bKeyQ     = bDown;
+   if (Event.key.key == SDLK_E)      bKeyE     = bDown;
+   if (Event.key.key == SDLK_ASTERISK  ||  Event.key.key == SDLK_KP_MULTIPLY)  bKeyStar  = bDown;
    if (Event.key.key == SDLK_LCTRL  ||  Event.key.key == SDLK_RCTRL)       bKeyCtrl  = bDown;
    if (Event.key.key == SDLK_LSHIFT ||  Event.key.key == SDLK_RSHIFT)      bKeyShift = bDown;
+}
+
+// The multiplier (zoom or movement speed) nStep notches on from fScale. A
+// value between notches first lands on the nearest notch in the direction of
+// the step.
+static float Notch_Step (float fScale, int nStep)
+{
+   double dNotch = std::log10 (static_cast<double> (fScale)) * APP::kNotchPerDecade;
+   double dNext  = (nStep > 0) ? std::floor (dNotch + 1.0e-3) + nStep : std::ceil (dNotch - 1.0e-3) + nStep;
+
+   return static_cast<float> (std::pow (10.0, dNext / APP::kNotchPerDecade));
 }
 
 #ifdef TEMPORARY_DIGIT_KEYS
 // Letters are ASCII uppercase. Other bare keys are the unshifted ASCII
 // character (space 32, enter 13, escape 27). Codes 0..9 are never queued:
 // only the digit poll below may produce them. Tab and backspace are not
-// forwarded. bLetterChord is true while Ctrl, Alt, or the Windows key is
-// held, so those chords are not also letters.
-static int BareKeysDown (bool bCaptureKeys, bool bKeyCtrl, unsigned* aDown, int nCap, bool& bLetterChord)
+// forwarded. bChord is true while Ctrl, Alt, or the Windows key is held, so
+// those chords are not also keys.
+static int BareKeysDown (bool bCaptureKeys, bool bKeyCtrl, unsigned* aDown, int nCap, bool& bChord)
 {
    int nDown = 0;
-   bLetterChord = false;
+   bChord = false;
 
    if (!bCaptureKeys || nCap <= 0)
       return 0;
@@ -252,7 +268,7 @@ static int BareKeysDown (bool bCaptureKeys, bool bKeyCtrl, unsigned* aDown, int 
       if ((GetAsyncKeyState (Key.nVk) & 0x8000) != 0)
          Note (Key.nCode);
 
-   bLetterChord = bKeyCtrl
+   bChord = bKeyCtrl
       || ((GetAsyncKeyState (VK_MENU) & 0x8000) != 0)
       || ((GetAsyncKeyState (VK_LWIN) & 0x8000) != 0)
       || ((GetAsyncKeyState (VK_RWIN) & 0x8000) != 0);
@@ -289,7 +305,7 @@ static int BareKeysDown (bool bCaptureKeys, bool bKeyCtrl, unsigned* aDown, int 
          if (aKeys[Key.nScan])
             Note (Key.nCode);
 
-      bLetterChord = bKeyCtrl
+      bChord = bKeyCtrl
          || aKeys[SDL_SCANCODE_LALT] || aKeys[SDL_SCANCODE_RALT]
          || aKeys[SDL_SCANCODE_LGUI] || aKeys[SDL_SCANCODE_RGUI];
    }
@@ -309,13 +325,17 @@ void CANVAS::ProcessInput (SNEEZE::VIEWPORT* pViewport)
    // key state application-wide. Both polls are session-wide, so require this
    // frame to be foreground (Win32) or an SDL window to hold keyboard focus.
    // Suppress while a text field is capturing input so the URL bar can type.
-   bool bCaptureKeys = true;
+   bool  bCaptureKeys  = true;
+   float fDisplayScale = 0.0f;
 
 #ifdef _WIN32
    {
       HWND hCanvas     = static_cast<HWND> (NativeWindowHandle ());
       HWND hRoot       = hCanvas ? GetAncestor (hCanvas, GA_ROOT) : nullptr;
       HWND hForeground = GetForegroundWindow ();
+
+      if (hCanvas)
+         fDisplayScale = static_cast<float> (GetDpiForWindow (hCanvas)) / USER_DEFAULT_SCREEN_DPI;
 
       if (hRoot  &&  (hForeground == hRoot  ||  IsChild (hRoot, hForeground)))
       {
@@ -336,6 +356,9 @@ void CANVAS::ProcessInput (SNEEZE::VIEWPORT* pViewport)
 #else
    if (!SDL_GetKeyboardFocus ()  ||  APPNATIVE::GetInstance ()->MovementKeysSuppressed ())
       bCaptureKeys = false;
+
+   if (m_pWindow)
+      fDisplayScale = SDL_GetWindowDisplayScale (m_pWindow);
 #endif
 
    if (bCaptureKeys)
@@ -345,12 +368,20 @@ void CANVAS::ProcessInput (SNEEZE::VIEWPORT* pViewport)
       bKeyS     = (GetAsyncKeyState ('S') & 0x8000) != 0;
       bKeyD     = (GetAsyncKeyState ('D') & 0x8000) != 0;
       bKeyW     = (GetAsyncKeyState ('W') & 0x8000) != 0;
+      bKeyQ     = (GetAsyncKeyState ('Q') & 0x8000) != 0;
+      bKeyE     = (GetAsyncKeyState ('E') & 0x8000) != 0;
       bKeySpace = (GetAsyncKeyState (VK_SPACE) & 0x8000) != 0;
       bKeyCtrl  = (GetAsyncKeyState (VK_CONTROL) & 0x8000) != 0;
       bKeyShift = (GetAsyncKeyState (VK_SHIFT) & 0x8000) != 0;
       bKeyPlus  = ((GetAsyncKeyState (VK_OEM_PLUS)  & 0x8000) != 0)  ||  ((GetAsyncKeyState (VK_ADD)      & 0x8000) != 0);
       bKeyMinus = ((GetAsyncKeyState (VK_OEM_MINUS) & 0x8000) != 0)  ||  ((GetAsyncKeyState (VK_SUBTRACT) & 0x8000) != 0);
       bKeySlash = ((GetAsyncKeyState (VK_OEM_2)     & 0x8000) != 0)  ||  ((GetAsyncKeyState (VK_DIVIDE)   & 0x8000) != 0);
+
+      // '*' is wherever the keyboard layout puts it (Shift+8 on US keys), or the
+      // numeric keypad's.
+      SHORT nScan_Star = VkKeyScanW (L'*');
+
+      bKeyStar  = ((GetAsyncKeyState (VK_MULTIPLY) & 0x8000) != 0)  ||  (nScan_Star != -1  &&  (GetAsyncKeyState (LOBYTE (nScan_Star)) & 0x8000) != 0  &&  ((HIBYTE (nScan_Star) & 1) == 0  ||  bKeyShift));
 #else
       const bool* aKeys = SDL_GetKeyboardState (nullptr);
 
@@ -358,12 +389,21 @@ void CANVAS::ProcessInput (SNEEZE::VIEWPORT* pViewport)
       bKeyS     = aKeys[SDL_SCANCODE_S];
       bKeyD     = aKeys[SDL_SCANCODE_D];
       bKeyW     = aKeys[SDL_SCANCODE_W];
+      bKeyQ     = aKeys[SDL_SCANCODE_Q];
+      bKeyE     = aKeys[SDL_SCANCODE_E];
       bKeySpace = aKeys[SDL_SCANCODE_SPACE];
       bKeyCtrl  = aKeys[SDL_SCANCODE_LCTRL]  ||  aKeys[SDL_SCANCODE_RCTRL];
       bKeyShift = aKeys[SDL_SCANCODE_LSHIFT] ||  aKeys[SDL_SCANCODE_RSHIFT];
       bKeyPlus  = aKeys[SDL_SCANCODE_EQUALS]  ||  aKeys[SDL_SCANCODE_KP_PLUS];
       bKeyMinus = aKeys[SDL_SCANCODE_MINUS]   ||  aKeys[SDL_SCANCODE_KP_MINUS];
       bKeySlash = aKeys[SDL_SCANCODE_SLASH]   ||  aKeys[SDL_SCANCODE_KP_DIVIDE];
+
+      // '*' is wherever the keyboard layout puts it (Shift+8 on US keys), or the
+      // numeric keypad's.
+      SDL_Keymod   nMod_Star  = SDL_KMOD_NONE;
+      SDL_Scancode nScan_Star = SDL_GetScancodeFromKey (SDLK_ASTERISK, &nMod_Star);
+
+      bKeyStar  = aKeys[SDL_SCANCODE_KP_MULTIPLY]  ||  (nScan_Star != SDL_SCANCODE_UNKNOWN  &&  aKeys[nScan_Star]  &&  ((nMod_Star & SDL_KMOD_SHIFT) == 0  ||  bKeyShift));
 #endif
    }
    else
@@ -372,32 +412,64 @@ void CANVAS::ProcessInput (SNEEZE::VIEWPORT* pViewport)
       bKeyS     = false;
       bKeyD     = false;
       bKeyW     = false;
+      bKeyQ     = false;
+      bKeyE     = false;
       bKeySpace = false;
       bKeyCtrl  = false;
       bKeyShift = false;
       bKeyPlus  = false;
       bKeyMinus = false;
       bKeySlash = false;
+      bKeyStar  = false;
    }
 
    // Movement speed: '+' steps the WASD travel distance up one notch, '-' down,
-   // '/' resets to the default. Rising-edge latched so a held key advances one
-   // notch per press. The position lives in settings (shared with the Movement
-   // settings slider); the resulting scale is pushed to the engine every frame.
-   APP* pApp    = APPNATIVE::GetInstance ();
-   int  nSpeed  = pApp->MovementSpeedPosition ();
+   // '/' resets to the default. The speed lives in settings (shared with the
+   // Settings Speed slider) and is pushed to the engine every frame. With
+   // Ctrl, '+' and '-' step the tab's zoom one notch in and out, '*' returns
+   // it to 1x, and the wheel zooms a notch per wheel notch instead of gliding
+   // the eye. Rising-edge latched so a held key advances one notch per press.
+   APP* pApp = APPNATIVE::GetInstance ();
 
-   if (bKeyPlus   &&  !m_bPrevPlus)   pApp->MovementSpeedPosition (nSpeed + 1);
-   if (bKeyMinus  &&  !m_bPrevMinus)  pApp->MovementSpeedPosition (nSpeed - 1);
-   if (bKeySlash  &&  !m_bPrevSlash)  pApp->MovementSpeedPosition (APP::kMovementSpeedDefault);
+   if (bKeyCtrl)
+   {
+      if (bKeyPlus   &&  !m_bPrevPlus)   pViewport->Zoom (Notch_Step (pViewport->Zoom (),  1));
+      if (bKeyMinus  &&  !m_bPrevMinus)  pViewport->Zoom (Notch_Step (pViewport->Zoom (), -1));
+      if (bKeyStar   &&  !m_bPrevStar)   pViewport->Zoom (1.0f);
+
+      m_dScrollY_Zoom += dScrollY;
+      dScrollY         = 0.0f;
+
+      while (m_dScrollY_Zoom >= 1.0f)
+      {
+         pViewport->Zoom (Notch_Step (pViewport->Zoom (), 1));
+         m_dScrollY_Zoom -= 1.0f;
+      }
+
+      while (m_dScrollY_Zoom <= -1.0f)
+      {
+         pViewport->Zoom (Notch_Step (pViewport->Zoom (), -1));
+         m_dScrollY_Zoom += 1.0f;
+      }
+   }
+   else
+   {
+      if (bKeyPlus   &&  !m_bPrevPlus)   pApp->MovementScale (Notch_Step (pApp->MovementScale (),  1));
+      if (bKeyMinus  &&  !m_bPrevMinus)  pApp->MovementScale (Notch_Step (pApp->MovementScale (), -1));
+      if (bKeySlash  &&  !m_bPrevSlash)  pApp->MovementScale (APP::kMovementScaleDefault);
+
+      m_dScrollY_Zoom = 0.0f;
+   }
 
    m_bPrevPlus  = bKeyPlus;
    m_bPrevMinus = bKeyMinus;
    m_bPrevSlash = bKeySlash;
+   m_bPrevStar  = bKeyStar;
 
    pViewport->Input_Mouse     (nMouseX, nMouseY, nMouseDX, nMouseDY, dScrollY, bMouseLeft, bMouseRight);
-   pViewport->Input_Key       (bKeySpace, bKeyPlus, bKeyMinus, bKeyA, bKeyS, bKeyD, bKeyW, bKeyCtrl, bKeyShift);
+   pViewport->Input_Key       (bKeySpace, bKeyPlus, bKeyMinus, bKeyA, bKeyS, bKeyD, bKeyW, bKeyQ, bKeyE, bKeyShift);
    pViewport->Input_MoveScale (pApp->MovementScale ());
+   pViewport->DisplayScale    (fDisplayScale);
 
    // Left-button edges become one world ray. Move, press, and release all
    // share it; the engine hits panels and the orbit camera keeps the rest.
@@ -465,12 +537,13 @@ void CANVAS::ProcessInput (SNEEZE::VIEWPORT* pViewport)
    unsigned nPressed = nDigits & ~m_nDigitsPrev;
    m_nDigitsPrev = nDigits;
 
-   if (nPressed)
+   // A Ctrl chord is not a digit (Ctrl+Shift+8 is the zoom reset on US keys).
+   if (nPressed  &&  !bKeyCtrl)
       pViewport->Input_Digit (nPressed);
 
    unsigned aDown[32];
-   bool bLetterChord = false;
-   int nDown = BareKeysDown (bCaptureKeys, bKeyCtrl, aDown, 32, bLetterChord);
+   bool bChord = false;
+   int nDown = BareKeysDown (bCaptureKeys, bKeyCtrl, aDown, 32, bChord);
 
    for (int i = 0; i < nDown; i++)
    {
@@ -480,9 +553,7 @@ void CANVAS::ProcessInput (SNEEZE::VIEWPORT* pViewport)
          if (m_aKeyPrev[j] == aDown[i])
             bWas = true;
 
-      bool bLetter = aDown[i] >= 'A' && aDown[i] <= 'Z';
-
-      if (!bWas && !(bLetterChord && bLetter))
+      if (!bWas && !bChord)
          pViewport->Input_KeyEdge (aDown[i]);
    }
 

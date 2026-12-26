@@ -86,6 +86,9 @@ public:
    bool  bKeyS;
    bool  bKeyD;
    bool  bKeyW;
+   bool  bKeyQ;
+   bool  bKeyE;
+   bool  bKeyStar;
    bool  bKeyCtrl;
    bool  bKeyShift;
 
@@ -116,12 +119,17 @@ private:
    std::mutex     m_textureMutex;
    std::string    m_sName;
 
-   // Rising-edge latches for the movement-speed keys ('+'/'-'/'/') so a held key
-   // advances the speed position exactly one notch per press.
+   // Rising-edge latches for the movement-speed keys ('+'/'-'/'/') and the zoom
+   // keys (Ctrl with '+'/'-'/'*') so a held key advances one notch per press.
    bool           m_bPrevPlus;
    bool           m_bPrevMinus;
    bool           m_bPrevSlash;
+   bool           m_bPrevStar;
    bool           m_bPrevLeft;
+
+   // Ctrl+wheel travel not yet spent on a zoom notch (a fine-grained wheel
+   // sends fractions of a notch).
+   float          m_dScrollY_Zoom;
 
    // SDL's pointer position goes stale while another window (the ellipsis
    // menu's modal loop) has the mouse, so the press that ends it is followed

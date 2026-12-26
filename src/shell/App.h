@@ -74,26 +74,30 @@ namespace RUBIDIUM
 
       // === Movement speed (WASD travel distance)
       //
-      // Persisted under "movement.speed" as an integer position on a fixed scale
-      // (kMovementSpeedMin .. kMovementSpeedMax, default kMovementSpeedDefault).
-      // The '+'/'-'/'/' keys and the Settings "Movement" slider both drive this
-      // single value; the canvas converts it to MovementScale() and feeds it to
-      // the engine each frame. Position -> scale is geometric so the slider feels
-      // perceptually linear (position kMovementSpeedDefault == 1.0x).
-      static constexpr int   kMovementSpeedMin     = 1;
-      static constexpr int   kMovementSpeedMax     = 50;
-      static constexpr int   kMovementSpeedDefault = 25;   // startup / '/' reset position
-      static constexpr float kMovementSpeedBase    = 1.15f;
+      // Persisted under "movement.scale" as a multiplier (kMovementScaleMin ..
+      // kMovementScaleMax, default kMovementScaleDefault). The '+'/'-'/'/' keys
+      // and the Settings "Speed" slider both drive this single value; the
+      // canvas feeds it to the engine each frame.
+      static constexpr float kMovementScaleMin     = 0.1f;
+      static constexpr float kMovementScaleMax     = 10.0f;
+      static constexpr float kMovementScaleDefault = 1.0f;    // startup / '/' reset
 
-      int   MovementSpeedPosition () const;
-      void  MovementSpeedPosition (int nPosition);
-      float MovementScale ()        const;
+      float MovementScale () const;
+      void  MovementScale (float fScale);
+
+      // === Notches
+      //
+      // The tab's zoom (VIEWPORT::Zoom) and the movement speed step in notches
+      // of a tenth of a decade (1, 1.26, 1.58, 2, ...): Ctrl+'+'/'-' and each
+      // Ctrl+wheel notch step the zoom one, '+'/'-' the speed.
+      static constexpr int   kNotchPerDecade       = 10;
 
       // === The user's presentation defaults (Settings "Save as my defaults")
       //
-      // Persisted under "defaults" in settings.json (ambient, spread, timescale,
-      // trail_length) and handed to the engine at startup and on save. A value
-      // the user never saved is absent, so the engine uses its built-in default.
+      // Persisted under "defaults" in settings.json (ambient, zoom, spread,
+      // timescale, trail_length) and handed to the engine at startup and on
+      // save. A value the user never saved is absent, so the engine uses its
+      // built-in default.
       SNEEZE::ENGINE::USER_DEFAULT User_Default () const;
       void                         User_Default (const SNEEZE::ENGINE::USER_DEFAULT& Default);
 

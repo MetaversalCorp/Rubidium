@@ -62,7 +62,7 @@ APP::APP (std::string sHomePath, ILOGGER* pILogger) :
       },
       {
          "movement", {
-            {"speed",   kMovementSpeedDefault}
+            {"scale",   kMovementScaleDefault}
          }
       },
       {
@@ -242,21 +242,26 @@ void APP::UrlHistory_Add (const std::string& sUrl)
    }
 }
 
-int APP::MovementSpeedPosition () const
+float APP::MovementScale () const
 {
-   int nPosition = kMovementSpeedDefault;
+   float fScale = kMovementScaleDefault;
 
    auto it = m_jSettings.find ("movement");
 
    if (it != m_jSettings.end ()  &&  it->is_object ())
-      nPosition = it->value ("speed", kMovementSpeedDefault);
+   {
+      auto itScale = it->find ("scale");
 
-   return std::clamp (nPosition, kMovementSpeedMin, kMovementSpeedMax);
+      if (itScale != it->end ()  &&  itScale->is_number ())
+         fScale = itScale->get<float> ();
+   }
+
+   return std::clamp (fScale, kMovementScaleMin, kMovementScaleMax);
 }
 
-void APP::MovementSpeedPosition (int nPosition)
+void APP::MovementScale (float fScale)
 {
-   m_jSettings["movement"]["speed"] = std::clamp (nPosition, kMovementSpeedMin, kMovementSpeedMax);
+   m_jSettings["movement"] = { { "scale", std::clamp (fScale, kMovementScaleMin, kMovementScaleMax) } };
 }
 
 static void User_Default_Read (const nlohmann::json& jDefault, const char* pszKey, bool& bValue, float& fValue)
@@ -278,6 +283,7 @@ SNEEZE::ENGINE::USER_DEFAULT APP::User_Default () const
    if (it != m_jSettings.end ()  &&  it->is_object ())
    {
       User_Default_Read (*it, "ambient",      Default.bAmbient,     Default.fAmbient);
+      User_Default_Read (*it, "zoom",         Default.bZoom,        Default.fZoom);
       User_Default_Read (*it, "spread",       Default.bSpread,      Default.fSpread);
       User_Default_Read (*it, "timescale",    Default.bTimeScale,   Default.fTimeScale);
       User_Default_Read (*it, "trail_length", Default.bTrailLength, Default.fTrailLength);
@@ -291,6 +297,7 @@ void APP::User_Default (const SNEEZE::ENGINE::USER_DEFAULT& Default)
    nlohmann::json jDefault = nlohmann::json::object ();
 
    if (Default.bAmbient)      jDefault["ambient"]      = Default.fAmbient;
+   if (Default.bZoom)         jDefault["zoom"]         = Default.fZoom;
    if (Default.bSpread)       jDefault["spread"]       = Default.fSpread;
    if (Default.bTimeScale)    jDefault["timescale"]    = Default.fTimeScale;
    if (Default.bTrailLength)  jDefault["trail_length"] = Default.fTrailLength;
@@ -298,13 +305,6 @@ void APP::User_Default (const SNEEZE::ENGINE::USER_DEFAULT& Default)
    m_jSettings["defaults"] = jDefault;
 
    SaveSettings ();
-}
-
-float APP::MovementScale () const
-{
-   // Geometric mapping so equal position steps feel like equal speed changes:
-   // kMovementSpeedDefault maps to 1.0x, positions below slow down, above speed up.
-   return std::pow (kMovementSpeedBase, static_cast<float> (MovementSpeedPosition () - kMovementSpeedDefault));
 }
 
 std::string const & APP::sFontFamily () const &
