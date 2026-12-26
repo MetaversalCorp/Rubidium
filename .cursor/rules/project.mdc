@@ -179,7 +179,7 @@ Rubidium/
 │   │       ├── Compositor_Movement.cpp  IW_COMPOSITOR_MOVEMENT - Movement section (Distance, Move scale, Current / Key / Shift+Key speed, Scrollwheel distance)
 │   │       ├── Compositor_Location.cpp  IW_COMPOSITOR_LOCATION - Location section (Latitude, Longitude, Altitude, Sea level, Heading, Pitch)
 │   │       ├── Compositor_Rendering.cpp IW_COMPOSITOR_RENDERING - Rendering section (rates, frame size, counts and stage times in Now / 10 s average columns; belongs in the Performance tab)
-│   │       └── Compositor_View.cpp      IW_COMPOSITOR_VIEW - View section (Halted, Spread, Time scale, Trail length, Ambient, Up in World and Local)
+│   │       └── Compositor_View.cpp      IW_COMPOSITOR_VIEW - View section (Spread, Time scale, Trail length, Ambient, Zoom, Up in World and Local)
 │   ├── rmlui_sdl/         Reusable RmlUi/SDL3 window module (shared by inspector, url bar, future windows)
 │   │   ├── RmlUi_SDL.h           RMLUI_SDL class — reusable SDL+RmlUi window (pimpl)
 │   │   ├── RmlUi_SDL.cpp         RMLUI_SDL implementation (window, renderer, context, events, toggle)

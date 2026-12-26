@@ -271,7 +271,6 @@ public:
    nlohmann::ordered_json   Json ()                         const override;
 
 private:
-   Rml::Element*              m_pHalted;
    Rml::Element*              m_pSpread;
    Rml::Element*              m_pTimeScale;
    Rml::Element*              m_pTrailLength;

@@ -9,7 +9,6 @@ static const char* s_sRml =
 R"rml(
 <div class="detail-section"><span class="section-arrow">&#xE5C5;</span><span class="comp-title">View</span><div class="comp-copy-section">&#xE14D;</div></div>
 <div class="detail-section-body">
-<div class="comp-row"><div class="comp-label">Halted</div><div class="comp-value" id="comp-val-halted">--</div><div class="comp-unit"></div><div class="comp-copy">&#xE14D;</div></div>
 <div class="comp-row"><div class="comp-label">Spread</div><div class="comp-value" id="comp-val-spread">--</div><div class="comp-unit"></div><div class="comp-copy">&#xE14D;</div></div>
 <div class="comp-row"><div class="comp-label">Time scale</div><div class="comp-value" id="comp-val-timescale">--</div><div class="comp-unit">&#215;</div><div class="comp-copy">&#xE14D;</div></div>
 <div class="comp-row"><div class="comp-label">Trail length</div><div class="comp-value" id="comp-val-traillength">--</div><div class="comp-unit"></div><div class="comp-copy">&#xE14D;</div></div>
@@ -60,7 +59,6 @@ static double Float_Json (float fValue)
 }
 
 IW_COMPOSITOR_VIEW::IW_COMPOSITOR_VIEW () :
-   m_pHalted      (nullptr),
    m_pSpread      (nullptr),
    m_pTimeScale   (nullptr),
    m_pTrailLength (nullptr),
@@ -91,7 +89,6 @@ bool IW_COMPOSITOR_VIEW::Initialize (Rml::Element* pContainer)
    {
       m_pContainer->SetInnerRML (s_sRml);
 
-      m_pHalted      = m_pContainer->GetElementById ("comp-val-halted");
       m_pSpread      = m_pContainer->GetElementById ("comp-val-spread");
       m_pTimeScale   = m_pContainer->GetElementById ("comp-val-timescale");
       m_pTrailLength = m_pContainer->GetElementById ("comp-val-traillength");
@@ -101,7 +98,7 @@ bool IW_COMPOSITOR_VIEW::Initialize (Rml::Element* pContainer)
       bool bUp       = Up_Find (m_pContainer, "comp-val-up",       m_apUp);
       bool bUp_Local = Up_Find (m_pContainer, "comp-val-up-local", m_apUp_Local);
 
-      bResult = (m_pHalted  &&  m_pSpread  &&  m_pTimeScale  &&  m_pTrailLength  &&  m_pAmbient  &&  m_pZoom  &&  bUp  &&  bUp_Local);
+      bResult = (m_pSpread  &&  m_pTimeScale  &&  m_pTrailLength  &&  m_pAmbient  &&  m_pZoom  &&  bUp  &&  bUp_Local);
    }
 
    return bResult;
@@ -116,7 +113,6 @@ void IW_COMPOSITOR_VIEW::Update (const SNEEZE::VIEWPORT* pViewport, const SNEEZE
    m_fZoom        = pViewport->Zoom ();
    m_Position     = Position;
 
-   m_pHalted     ->SetInnerRML (Position.bHalted ? "Yes" : "No");
    m_pSpread     ->SetInnerRML (IW_COMPOSITOR::CommaGroup (m_fSpread,      4));
    m_pTimeScale  ->SetInnerRML (IW_COMPOSITOR::CommaGroup (m_fTimeScale,   2));
    m_pTrailLength->SetInnerRML (IW_COMPOSITOR::CommaGroup (m_fTrailLength, 4));
@@ -131,9 +127,7 @@ std::vector<std::string> IW_COMPOSITOR_VIEW::Row (const Rml::Element* pRow) cons
 {
    std::vector<std::string> asResult;
 
-   if (pRow == m_pHalted->GetParentNode ())
-      asResult = { m_Position.bHalted ? "Yes" : "No", };
-   else if (pRow == m_pSpread->GetParentNode ())
+   if (pRow == m_pSpread->GetParentNode ())
       asResult = { IW_COMPOSITOR::Exact (m_fSpread), };
    else if (pRow == m_pTimeScale->GetParentNode ())
       asResult = { IW_COMPOSITOR::Exact (m_fTimeScale), };
@@ -159,7 +153,6 @@ nlohmann::ordered_json IW_COMPOSITOR_VIEW::Json () const
    jUp["dv3World"] = { m_Position.dv3Up.dX,       m_Position.dv3Up.dY,       m_Position.dv3Up.dZ,       };
    jUp["dv3Local"] = { m_Position.dv3Up_Local.dX, m_Position.dv3Up_Local.dY, m_Position.dv3Up_Local.dZ, };
 
-   jResult["bHalted"]      = m_Position.bHalted;
    jResult["fSpread"]      = Float_Json (m_fSpread);
    jResult["fTimeScale"]   = Float_Json (m_fTimeScale);
    jResult["fTrailLength"] = Float_Json (m_fTrailLength);
