@@ -1371,7 +1371,7 @@ public:
    {
       if (Event.GetId () == Rml::EventId::Click)
       {
-         // A modal child window (Settings) is open: swallow every chrome click so
+         // A modal child window (Release Notes) is open: swallow every chrome click so
          // tabs, the caption close button, the ellipsis menu, etc. are inert --
          // the windowing-system modality is unreliable on some compositors.
          if (m_bModalBlocked)
@@ -2037,7 +2037,7 @@ public:
    SDL_WindowID          m_nMenuSDLWindowID;
    ICHROME_HOST*         m_pHost;
    bool                  m_bMenuOpen;
-   bool                  m_bModalBlocked;    // a modal child (Settings) is open -- ignore all chrome clicks
+   bool                  m_bModalBlocked;    // a modal child (Release Notes) is open -- ignore all chrome clicks
    bool                  m_bMacFullscreen;   // macOS: window is in a fullscreen Space (minimize disabled)
    int                   m_nMacTopInset;     // macOS: points the chrome is pushed down while the menu bar is revealed in fullscreen
    bool                  m_bWndMaximized;    // non-macOS: tracks our manual maximize state

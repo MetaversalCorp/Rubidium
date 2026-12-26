@@ -4,6 +4,7 @@
 #include "Brand.h"
 #include "logger/ILogger.h"
 #include "inspector/InspectorRml.h"
+#include "settings_ui/SettingsRml.h"
 #include "shell/WinUtils.h"
 #include "AppFrameTab.h"
 
@@ -68,7 +69,7 @@ static constexpr COLORREF rcTitlebarBtnClose_On             = RGB (255, 255, 255
 **                                                      Class: APPFRAME_NATIVE::Impl                                          **
 ***************************************************************************************************************************** */
 
-class APPFRAME_NATIVE::Impl
+class APPFRAME_NATIVE::Impl : public ISETTINGS_HOST
 {
 public:
    enum eHOVERBTN
@@ -143,6 +144,7 @@ public:
       m_hPopupMenu (NULL),
       m_hLogLevelMenu (NULL),
       m_hTabIcon (NULL),
+      m_pSettingsRml (nullptr),
       m_eSession (SNEEZE::CONTEXT::kSESSION_PERSISTENT)
    {
       COLORREF acrGDIPen[kGDIPEN_COUNT] =
@@ -180,6 +182,8 @@ public:
 
    ~Impl ()
    {
+      Settings_Close ();
+
       if (m_hwndSetting)
       {
          RemoveWindowSubclass (m_hwndSetting, BtnEllipsisSubclassProc, 0);
@@ -324,6 +328,9 @@ public:
    {
       if (m_nTabIx_Active >= 0 && m_nTabCount > 0)
          m_pAppFrameTab[m_nTabIx_Active]->ProcessInput ();
+
+      if (m_pSettingsRml)
+         m_pSettingsRml->Tick ();
    }
 
    bool IsWindowMax (HWND hWnd)
@@ -878,10 +885,48 @@ public:
          m_pAppFrameTab[m_nTabIx_Active]->ToggleInspector ();
    }
 
+   // One Settings window per browser window, showing its tab in front. It
+   // closes with this window (WM_CLOSE).
    void ShowSettings ()
    {
+      if (!m_pSettingsRml)
+      {
+         m_pSettingsRml = new SETTINGS_RML ();
+
+         if (m_pSettingsRml->Initialize ())
+         {
+            m_pSettingsRml->Host (this);
+            m_pSettingsRml->SetOwner ((void*) m_hWnd);
+         }
+         else
+         {
+            m_pLogger->Log (LOGGER::kLOGLEVEL_Warning, "Frame", "Settings window failed to initialize");
+            delete m_pSettingsRml;
+            m_pSettingsRml = nullptr;
+         }
+      }
+
+      if (m_pSettingsRml)
+         m_pSettingsRml->Show ();
+   }
+
+   void Settings_Close ()
+   {
+      if (m_pSettingsRml)
+      {
+         delete m_pSettingsRml;
+         m_pSettingsRml = nullptr;
+      }
+   }
+
+   SNEEZE::VIEWPORT* Settings_Viewport () override
+   {
+      SNEEZE::VIEWPORT* pResult = nullptr;
+
       if (m_nTabIx_Active >= 0 && m_nTabIx_Active < m_nTabCount)
-         m_pAppFrameTab[m_nTabIx_Active]->ShowSettings ();
+         pResult = m_pAppFrameTab[m_nTabIx_Active]->Viewport ();
+
+      return pResult;
    }
 
    void ShowReleaseNotes ()
@@ -2000,6 +2045,8 @@ public:
    int                           m_nTabIx_Hover;
    int                           m_nTabIx_Active;
 
+   SETTINGS_RML*                 m_pSettingsRml;
+
    SNEEZE::CONTEXT::eSESSION     m_eSession;
 };
 
@@ -2085,6 +2132,7 @@ LRESULT CALLBACK APPFRAME_NATIVE::WndProc (HWND hWnd, UINT message, WPARAM wPara
          break;
 
       case WM_CLOSE:
+         pImpl->Settings_Close ();
          DestroyWindow (hWnd);
          bDefWndProc = false;
          break;

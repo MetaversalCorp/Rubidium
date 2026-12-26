@@ -14,6 +14,7 @@
 
 #include "shell/ChromeRml.h"
 #include "shell/AppFrameTab_SDL.h"
+#include "settings_ui/SettingsRml.h"
 
 #include <SDL3/SDL_events.h>
 
@@ -26,7 +27,7 @@ namespace RUBIDIUM {
 
 #define TAB_MAX_COUNT 24
 
-class APPFRAME_SDL : public APPFRAME, public ICHROME_HOST
+class APPFRAME_SDL : public APPFRAME, public ICHROME_HOST, public ISETTINGS_HOST
 {
 public:
    APPFRAME_SDL (IAPPWINDOW* pController, SNEEZE::ENGINE* pSneeze, LOGGER* pLogger);
@@ -65,6 +66,8 @@ public:
    void Chrome_OnUpdate ()                           override;
    std::vector<std::string> Chrome_UrlHistory (const std::string& sQuery) const override;
 
+   // ISETTINGS_HOST
+   SNEEZE::VIEWPORT* Settings_Viewport ()            override;
 
    // True if nWindowID is this frame's chrome window or its active tab's
    // canvas window -- used to scope global hotkeys (F12) to the focused frame.
@@ -100,6 +103,9 @@ protected:
    APPFRAMETAB_SDL*          m_apTab[TAB_MAX_COUNT];
    int                       m_nTabCount;
    int                       m_nTabIx_Active;
+
+   // One Settings window per browser window, showing its tab in front.
+   SETTINGS_RML*             m_pSettingsRml;
 
    SNEEZE::CONTEXT::eSESSION m_eSession;
    bool                      m_bOpen;

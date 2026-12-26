@@ -132,7 +132,6 @@ APPFRAMETAB_SDL::APPFRAMETAB_SDL (SNEEZE::ENGINE* pSneeze, LOGGER* pLogger) :
    m_pLogger       (pLogger),
    m_pSneeze       (pSneeze),
    m_pInspectorRml (nullptr),
-   m_pSettingsRml  (nullptr),
    m_pCanvas       (new CANVAS_NATIVE (pLogger)),
    m_pContext      (nullptr),
    m_pViewport     (nullptr),
@@ -154,12 +153,6 @@ APPFRAMETAB_SDL::~APPFRAMETAB_SDL ()
    {
       delete m_pInspectorRml;
       m_pInspectorRml = nullptr;
-   }
-
-   if (m_pSettingsRml)
-   {
-      delete m_pSettingsRml;
-      m_pSettingsRml = nullptr;
    }
 
    delete m_pCanvas;
@@ -214,9 +207,6 @@ bool APPFRAMETAB_SDL::CreateContext (bool bReset)
    {
       m_pViewport = m_pContext->Viewport ();
 
-      if (m_pSettingsRml)
-         m_pSettingsRml->Viewport (m_pViewport);
-
       if (m_pInspectorRml)
       {
          m_pInspectorRml->SetContext (m_pContext);
@@ -236,9 +226,6 @@ void APPFRAMETAB_SDL::DestroyContext ()
 
    if (m_pContext)
    {
-      if (m_pSettingsRml)
-         m_pSettingsRml->Viewport (nullptr);
-
       m_pSneeze->Context_Close (m_pContext);
       m_pContext  = nullptr;
       m_pViewport = nullptr;
@@ -252,9 +239,6 @@ void APPFRAMETAB_SDL::ProcessInput ()
 
    if (m_pInspectorRml)
       m_pInspectorRml->ProcessPendingFiles ();
-
-   if (m_pSettingsRml)
-      m_pSettingsRml->Tick ();
 }
 
 void APPFRAMETAB_SDL::ApplyMovementKeyEvent (SDL_Event& Event)
@@ -305,40 +289,10 @@ void APPFRAMETAB_SDL::ToggleInspector ()
       m_pInspectorRml->Toggle ();
 }
 
-void APPFRAMETAB_SDL::ShowSettings (void* pOwner)
-{
-   if (!m_pSettingsRml)
-   {
-      m_pSettingsRml = new SETTINGS_RML ();
-
-      if (!m_pSettingsRml->Initialize ())
-      {
-         m_pLogger->Log (LOGGER::kLOGLEVEL_Warning, "Tab", "Settings window failed to initialize");
-         delete m_pSettingsRml;
-         m_pSettingsRml = nullptr;
-      }
-   }
-
-   if (m_pSettingsRml)
-   {
-      m_pSettingsRml->SetOwner (pOwner);
-      m_pSettingsRml->Viewport (m_pViewport);
-
-      // Always bring the (single) Settings window to the front rather than
-      // toggling it -- de-minimizes it if the user had minimized it. Closing is
-      // done via the window's own close button, matching the Win32 build.
-      m_pSettingsRml->Show ();
-   }
-}
-
-bool APPFRAMETAB_SDL::IsSettingsOpen () const
-{
-   return m_pSettingsRml  &&  m_pSettingsRml->IsOpen ();
-}
-
 const std::string& APPFRAMETAB_SDL::Title () const { return m_sTitle; }
 const std::string& APPFRAMETAB_SDL::Url   () const { return m_sUrl; }
 CANVAS*            APPFRAMETAB_SDL::Canvas () const { return m_pCanvas; }
+SNEEZE::VIEWPORT*  APPFRAMETAB_SDL::Viewport () const { return m_pViewport; }
 
 void APPFRAMETAB_SDL::Title (const std::string& sTitle) { m_sTitle = sTitle; }
 

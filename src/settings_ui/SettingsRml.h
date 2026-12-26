@@ -1,6 +1,6 @@
 // Copyright 2026 Metaversal Corporation. All rights reserved.
 //
-// SETTINGS_RML — cross-platform Chrome-style Settings window. Owns an
+// SETTINGS_RML - cross-platform Chrome-style Settings window. Owns an
 // RMLUI_SDL window via composition (same pattern as INSPECTOR_RML) so it
 // registers with the central SDL event loop and inherits DPI/font handling.
 
@@ -14,6 +14,19 @@ namespace SNEEZE
 
 namespace RUBIDIUM
 {
+   // The browser window a Settings window belongs to. Settings_Viewport is
+   // the viewport of its tab in front, whose presentation values the sliders
+   // show and adjust; null while that tab has none. Settings asks each time
+   // it needs it, so a tab switch, reload or close never leaves it holding a
+   // viewport that has gone.
+   class ISETTINGS_HOST
+   {
+   public:
+      virtual ~ISETTINGS_HOST () = default;
+
+      virtual SNEEZE::VIEWPORT* Settings_Viewport () = 0;
+   };
+
    class SETTINGS_RML
    {
    public:
@@ -22,27 +35,25 @@ namespace RUBIDIUM
 
       bool Initialize ();
 
-      void Toggle ();
+      // Show, de-minimize and raise the window. It is modeless: the browser
+      // window stays usable while it is open, and only its own close button
+      // closes it.
       void Show ();
-      bool IsVisible () const;
 
-      // True while the Settings window is open (shown or minimized) -- only a
-      // real close hides it. Used to keep the owner window modally blocked even
-      // when Settings is minimized, matching the Win32 build.
-      bool IsOpen () const;
-
-      // Owner window (native handle) disabled while the modal Settings window is
-      // shown, re-enabled when it closes. Set before the first Toggle ().
+      // The browser window this one belongs to (native handle: an HWND on
+      // Windows, the SDL_Window* elsewhere), brought back to the front when
+      // Settings closes. Set before the first Show ().
       void SetOwner (void* hOwner);
 
-      // Once per frame from the owning tab: keeps the simulated-time readout
-      // under the Time Scale slider current while the window is shown.
-      void Tick ();
+      // Says which viewport the sliders show (see ISETTINGS_HOST). Set before
+      // the first Show ().
+      void Host (ISETTINGS_HOST* pHost);
 
-      // The owning tab's viewport, whose presentation values (ambient light,
-      // celestial spread, time scale) the sliders show and adjust. Null while
-      // the tab has no context; the sliders then neither read nor write.
-      void Viewport (SNEEZE::VIEWPORT* pViewport);
+      // Once per frame from the owning browser window: while the window is
+      // shown, keeps the sliders on the tab in front and its current values
+      // (a tab switch, a fabric load, the zoom and speed keys) and the
+      // simulated-time readout current.
+      void Tick ();
 
    private:
       class Impl;

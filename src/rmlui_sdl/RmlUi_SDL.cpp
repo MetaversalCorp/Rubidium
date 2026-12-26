@@ -51,6 +51,8 @@ public:
       m_pGeometryUserData (nullptr),
       m_fnVisibility       (nullptr),
       m_pVisibilityUserData (nullptr),
+      m_fnLayout          (nullptr),
+      m_pLayoutUserData   (nullptr),
       m_pParentWindow     (nullptr)
    {
    }
@@ -292,6 +294,9 @@ public:
          }
 
          m_pRmlContext->Update ();
+
+         if (m_fnLayout  &&  m_fnLayout (m_pLayoutUserData))
+            m_pRmlContext->Update ();
 
          m_pRmlRenderer->BeginFrame ();
          m_pRmlContext->Render ();
@@ -578,6 +583,9 @@ public:
    FN_WINDOW_VISIBILITY  m_fnVisibility;
    void*                 m_pVisibilityUserData;
 
+   FN_WINDOW_LAYOUT      m_fnLayout;
+   void*                 m_pLayoutUserData;
+
    SDL_Window*           m_pParentWindow;    // non-null => this window is modal to it
 };
 
@@ -661,6 +669,12 @@ void RMLUI_SDL::SetVisibilityCallback (FN_WINDOW_VISIBILITY fnCallback, void* pU
 {
    m_pImpl->m_fnVisibility        = fnCallback;
    m_pImpl->m_pVisibilityUserData = pUserData;
+}
+
+void RMLUI_SDL::SetLayoutCallback (FN_WINDOW_LAYOUT fnCallback, void* pUserData)
+{
+   m_pImpl->m_fnLayout        = fnCallback;
+   m_pImpl->m_pLayoutUserData = pUserData;
 }
 
 void RMLUI_SDL::SetModalParent (void* pParent)

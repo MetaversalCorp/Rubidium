@@ -7,7 +7,6 @@
 // canvas reuses the host window directly.
 
 #include "inspector/InspectorRml.h"
-#include "settings_ui/SettingsRml.h"
 
 #include <SDL3/SDL_events.h>
 
@@ -35,21 +34,20 @@ namespace RUBIDIUM
 
       // While blocked, per-frame canvas input is not forwarded to the viewport
       // (the 3D scene stops responding). Driven by APPFRAME_SDL::ProcessInput
-      // to enforce modality of the Settings / "Release Notes" popups on backends
-      // where SDL windowing modality is a no-op (e.g. Wayland).
+      // to enforce modality of the "Release Notes" popup on backends where SDL
+      // windowing modality is a no-op (e.g. Wayland).
       void BlockInput (bool bBlocked);
 
       void ViewportAttach ();
       void ViewportDetach ();
 
       void ToggleInspector ();
-      void ShowSettings (void* pOwner);
-      bool IsSettingsOpen () const;
 
       // Accessors
       const std::string& Title () const;
       const std::string& Url   () const;
       CANVAS*            Canvas () const;
+      SNEEZE::VIEWPORT*  Viewport () const;
 
       // Modifiers
       void Title  (const std::string& sTitle);
@@ -60,7 +58,6 @@ namespace RUBIDIUM
       LOGGER*                    m_pLogger;
       SNEEZE::ENGINE*            m_pSneeze;
       INSPECTOR_RML*             m_pInspectorRml;
-      SETTINGS_RML*              m_pSettingsRml;
       CANVAS*                    m_pCanvas;
       SNEEZE::CONTEXT*           m_pContext;
       SNEEZE::VIEWPORT*          m_pViewport;

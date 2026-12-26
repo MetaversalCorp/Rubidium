@@ -19,6 +19,7 @@ APPFRAME_SDL::APPFRAME_SDL (IAPPWINDOW* pController, SNEEZE::ENGINE* pSneeze, LO
    m_pWindow (nullptr),
    m_nTabCount (0),
    m_nTabIx_Active (-1),
+   m_pSettingsRml (nullptr),
    m_eSession (SNEEZE::CONTEXT::kSESSION_PERSISTENT),
    m_bOpen (false),
    m_bCanvasMouseDown (false)
@@ -95,6 +96,12 @@ bool APPFRAME_SDL::Initialize (int nWidth, int nHeight, const char* sTitle, SNEE
 
 void APPFRAME_SDL::Shutdown ()
 {
+   if (m_pSettingsRml)
+   {
+      delete m_pSettingsRml;
+      m_pSettingsRml = nullptr;
+   }
+
    for (int nTab = 0; nTab < m_nTabCount; nTab++)
    {
       delete m_apTab[nTab];
@@ -310,13 +317,10 @@ void APPFRAME_SDL::ProcessInput ()
       }
    }
 
-   // Mirror Win32 modal behaviour: while a modal child (the active tab's
-   // Settings window, or the app-global "Release Notes" popup) is open, block chrome
-   // clicks AND the 3D canvas input. SDL windowing modality (SetModalParent)
-   // already disables the owner on backends that support it, but is a no-op on
-   // e.g. Wayland -- this in-app guard makes the popup modal everywhere.
-   bool bModal = (m_nTabIx_Active >= 0)  &&
-      (m_apTab[m_nTabIx_Active]->IsSettingsOpen ()  ||  APPNATIVE::GetInstance ()->IsReleaseNotesOpen ());
+   // Mirror Win32 modal behaviour: while the app-global "Release Notes" popup
+   // is open, block chrome clicks AND the 3D canvas input, so the popup is
+   // modal on every backend.
+   bool bModal = APPNATIVE::GetInstance ()->IsReleaseNotesOpen ();
 
    if (m_pChrome)
       m_pChrome->SetModalBlocked (bModal);
@@ -342,6 +346,9 @@ void APPFRAME_SDL::ProcessInput ()
       m_apTab[m_nTabIx_Active]->BlockInput (bModal);
       m_apTab[m_nTabIx_Active]->ProcessInput ();
    }
+
+   if (m_pSettingsRml)
+      m_pSettingsRml->Tick ();
 }
 
 void APPFRAME_SDL::ApplyMovementKeyEvent (SDL_Event& Event)
@@ -475,10 +482,39 @@ bool APPFRAME_SDL::OwnsWindowID (SDL_WindowID nWindowID) const
    return bOwns;
 }
 
+// Always bring the Settings window to the front rather than toggling it (this
+// de-minimizes it); only its own close button closes it, as on Win32.
 void APPFRAME_SDL::Chrome_OnSettings ()
 {
-   if (m_nTabIx_Active >= 0)
-      m_apTab[m_nTabIx_Active]->ShowSettings (m_pWindow);
+   if (!m_pSettingsRml)
+   {
+      m_pSettingsRml = new SETTINGS_RML ();
+
+      if (m_pSettingsRml->Initialize ())
+      {
+         m_pSettingsRml->Host (this);
+         m_pSettingsRml->SetOwner (m_pWindow);
+      }
+      else
+      {
+         m_pLogger->Log (LOGGER::kLOGLEVEL_Warning, "APPFRAME_SDL", "Settings window failed to initialize");
+         delete m_pSettingsRml;
+         m_pSettingsRml = nullptr;
+      }
+   }
+
+   if (m_pSettingsRml)
+      m_pSettingsRml->Show ();
+}
+
+SNEEZE::VIEWPORT* APPFRAME_SDL::Settings_Viewport ()
+{
+   SNEEZE::VIEWPORT* pResult = nullptr;
+
+   if (m_nTabIx_Active >= 0  &&  m_nTabIx_Active < m_nTabCount)
+      pResult = m_apTab[m_nTabIx_Active]->Viewport ();
+
+   return pResult;
 }
 
 void APPFRAME_SDL::Chrome_OnReleaseNotes ()

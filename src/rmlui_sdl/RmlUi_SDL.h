@@ -12,6 +12,7 @@ namespace RUBIDIUM
 
 typedef void (*FN_WINDOW_GEOMETRY)(int nX, int nY, int nWidth, int nHeight, bool bMaximized, void* pUserData);
 typedef void (*FN_WINDOW_VISIBILITY)(bool bVisible, void* pUserData);
+typedef bool (*FN_WINDOW_LAYOUT)(void* pUserData);
 
 class RMLUI_SDL : public ISDLWINDOW
 {
@@ -28,8 +29,8 @@ public:
    void Toggle ();
 
    // Show + de-minimize + raise the window (idempotent -- unlike Toggle it never
-   // hides). Used for modal child windows (Settings) that must always come to the
-   // front when re-invoked rather than toggling closed.
+   // hides). Used for windows (Settings, Release Notes) that must always come to
+   // the front when re-invoked rather than toggling closed.
    void Show ();
 
    // Focus-aware toggle: bring the window to the front (show + raise + focus)
@@ -42,12 +43,18 @@ public:
 
    // True while the window is "open" -- shown OR minimized, i.e. not hidden. Only
    // a real close (the window's close button) hides it. Use this (not IsVisible)
-   // to keep a modal owner blocked while its Settings child is merely minimized.
+   // to keep a modal owner blocked while its Release Notes child is merely
+   // minimized.
    bool IsOpen () const;
 
    void SetPosition (int nX, int nY);
    void SetGeometryCallback (FN_WINDOW_GEOMETRY fnCallback, void* pUserData);
    void SetVisibilityCallback (FN_WINDOW_VISIBILITY fnCallback, void* pUserData);
+
+   // Called on every draw once the document is laid out at the window's size,
+   // with the UI lock held. Returning true (the callback changed the
+   // document) lays it out again before it is drawn.
+   void SetLayoutCallback (FN_WINDOW_LAYOUT fnCallback, void* pUserData);
 
    // Make this window modal to a parent (SDL) window. pParent is an SDL_Window*
    // (passed as void* so this header stays SDL-free). Establishes the SDL

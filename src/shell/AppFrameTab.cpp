@@ -165,7 +165,6 @@ APPFRAMETAB_NATIVE::APPFRAMETAB_NATIVE (HINSTANCE hInst, LOGGER* pLogger, SNEEZE
    m_wsTitle (wsTitle),
    m_pSneeze (pSneeze),
    m_pInspectorRml (nullptr),
-   m_pSettingsRml (nullptr),
    m_pContext (nullptr),
    m_pViewport (nullptr),
    m_pCtxHost (nullptr),
@@ -173,8 +172,7 @@ APPFRAMETAB_NATIVE::APPFRAMETAB_NATIVE (HINSTANCE hInst, LOGGER* pLogger, SNEEZE
    m_pCanvas (new CANVAS_NATIVE (pLogger)),
    m_nCanvasPosY (0),
    m_eSession (SNEEZE::CONTEXT::kSESSION_PERSISTENT),
-   m_bActive (false),
-   m_hwndOwner (NULL)
+   m_bActive (false)
 {
 }
 
@@ -186,12 +184,6 @@ APPFRAMETAB_NATIVE::~APPFRAMETAB_NATIVE ()
    {
       delete m_pInspectorRml;
       m_pInspectorRml = nullptr;
-   }
-
-   if (m_pSettingsRml)
-   {
-      delete m_pSettingsRml;
-      m_pSettingsRml = nullptr;
    }
 
    delete m_pCanvas;
@@ -206,7 +198,6 @@ bool APPFRAMETAB_NATIVE::Init (HWND hwndParent, int nX, int nY, int nWidth, int 
    bool bResult = false;
 
    m_nCanvasPosY = nY;
-   m_hwndOwner   = hwndParent;
 
    if (m_pCanvas->Initialize (hwndParent, nWidth, nHeight))
    {
@@ -249,9 +240,6 @@ bool APPFRAMETAB_NATIVE::CreateContext (bool bReset)
    {
       m_pViewport = m_pContext->Viewport ();
 
-      if (m_pSettingsRml)
-         m_pSettingsRml->Viewport (m_pViewport);
-
       struct ENUM_PURGE : SNEEZE::IENUM_FILE
       {
          void OnAsset (SNEEZE::FILE* pFile) override
@@ -287,9 +275,6 @@ void APPFRAMETAB_NATIVE::DestroyContext ()
 
    if (m_pContext)
    {
-      if (m_pSettingsRml)
-         m_pSettingsRml->Viewport (nullptr);
-
       m_pSneeze->Context_Close (m_pContext);
       m_pContext = nullptr;
       m_pViewport = nullptr;
@@ -299,6 +284,11 @@ void APPFRAMETAB_NATIVE::DestroyContext ()
 const std::wstring& APPFRAMETAB_NATIVE::Title () const
 {
    return m_wsTitle;
+}
+
+SNEEZE::VIEWPORT* APPFRAMETAB_NATIVE::Viewport () const
+{
+   return m_pViewport;
 }
 
 void APPFRAMETAB_NATIVE::Title (std::wstring& wsTitle)
@@ -344,9 +334,6 @@ void APPFRAMETAB_NATIVE::ProcessInput ()
 
    if (m_pInspectorRml)
       m_pInspectorRml->ProcessPendingFiles ();
-
-   if (m_pSettingsRml)
-      m_pSettingsRml->Tick ();
 }
 
 void APPFRAMETAB_NATIVE::Show (bool bShow)
@@ -370,28 +357,6 @@ void APPFRAMETAB_NATIVE::ToggleInspector ()
 {
    if (m_pInspectorRml)
       m_pInspectorRml->Toggle ();
-}
-
-void APPFRAMETAB_NATIVE::ShowSettings ()
-{
-   if (!m_pSettingsRml)
-   {
-      m_pSettingsRml = new SETTINGS_RML ();
-
-      if (!m_pSettingsRml->Initialize ())
-      {
-         m_pLogger->Log (LOGGER::kLOGLEVEL_Warning, "Tab", "Settings window failed to initialize");
-         delete m_pSettingsRml;
-         m_pSettingsRml = nullptr;
-      }
-   }
-
-   if (m_pSettingsRml)
-   {
-      m_pSettingsRml->SetOwner ((void*) m_hwndOwner);
-      m_pSettingsRml->Viewport (m_pViewport);
-      m_pSettingsRml->Toggle ();
-   }
 }
 
 void APPFRAMETAB_NATIVE::UpdateUrl (HWND hWndEdit)
