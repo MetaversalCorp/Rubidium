@@ -220,18 +220,21 @@ void IW_ELEMENTS_DETAIL_COMPUTED::ShowNode (SNEEZE::NODE* pNode)
          Set ("eldc-pitch", FormatDegrees (dPitch));
          Set ("eldc-yaw",   FormatDegrees (dYaw));
 
-         // Geographic coordinates in the surface's ECEF frame (Z = north pole,
-         // +X = Greenwich/0 deg, +Y = 90 deg E -- the terrestrial root's Rz(+90)
-         // meridian fix is already folded into dp3Position). Spherical model:
-         // latitude north positive, longitude east positive (0 at Greenwich),
-         // altitude in metres above the surface's sphere.
-         ECLIPS3::DGEOGRAPHIC3 dg3Position = dp3Position.Geographic ();
+         // Geodetic coordinates on the surface's ellipsoid, in its own frame
+         // (Z = north pole, +X = longitude 0, +Y = 90 deg E): latitude north
+         // positive, longitude east positive, altitude in metres above the
+         // ellipsoid along its normal. The semi-axes are the surface's bound,
+         // a Y or Z of 0 taking X's, as the engine draws it.
+         const double*        adBound    = pSurface->Map_Object ()->m_POD.Bound.d3Max;
+         ECLIPS3::DELLIPSOID6 de6Surface = { { 0.0, 0.0, 0.0 }, { adBound[0], (adBound[1] > 0.0) ? adBound[1] : adBound[0], (adBound[2] > 0.0) ? adBound[2] : adBound[0] } };
 
-         if (dg3Position.dRadius > 0.0)
+         if (de6Surface.dd3Radius.Minimum () > 0.0  &&  dp3Position.Vector ().Length () > 0.0)
          {
-            Set ("eldc-lat", FormatDegrees (dg3Position.dLatitude));
-            Set ("eldc-lon", FormatDegrees (dg3Position.dLongitude));
-            Set ("eldc-alt", FormatMetres  (dg3Position.dRadius - pSurface->Map_Object ()->Radius ()));
+            ECLIPS3::DGEODETIC3 dgd3Position = de6Surface.Geodetic (dp3Position);
+
+            Set ("eldc-lat", FormatDegrees (dgd3Position.dLatitude));
+            Set ("eldc-lon", FormatDegrees (dgd3Position.dLongitude));
+            Set ("eldc-alt", FormatMetres  (dgd3Position.dAltitude));
          }
          else
          {

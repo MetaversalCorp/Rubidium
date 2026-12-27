@@ -195,7 +195,7 @@ private:
    Rml::Element*              m_pLatitude;
    Rml::Element*              m_pLongitude;
    Rml::Element*              m_pAltitude;
-   Rml::Element*              m_pSeaLevel;
+   Rml::Element*              m_pSurfaceRadius;
    Rml::Element*              m_pHeading;
    Rml::Element*              m_pPitch;
    SNEEZE::VIEWPORT::POSITION m_Position;
