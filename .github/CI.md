@@ -93,21 +93,18 @@ Rubidium.
 call "%WORKSPACE%\Rubidium\scripts\jenkins-sneeze-rubidium.bat"
 ```
 
-Sneeze is a separate Jenkins job. This step does not clone, fetch, or build
-it, and it does not use `SNEEZE_CI_SSH_KEY`. `SNEEZE_DIR` is
-`%WORKSPACE%\Sneeze` (on the agent, `C:\j\ga\Sneeze`), the same workspace root
-as Rubidium, Artemis, and Gezundheit. The bat sets `SKIP_SNEEZE_SYNC=1` and
-`SKIP_SNEEZE_BUILD=1` and requires `Sneeze.lib` in that tree. Extra args after
-the `call` are passed to `ci-windows.ps1` (for example `-Deploy`).
+The combined bat syncs sibling `Sneeze`, builds it with
+`ci-sneeze-windows.ps1 -SkipSync -Incremental`, then runs `ci-windows.ps1`.
+Bind `SNEEZE_CI_SSH_KEY`. `SNEEZE_DIR` is `%WORKSPACE%\Sneeze` (on the agent,
+`C:\j\ga\Sneeze`). `ci-windows.ps1` does not clone, fetch, or build Sneeze; it
+requires `Sneeze.lib` in that tree. Extra args after the `call` are passed to
+`ci-windows.ps1` (for example `-Deploy`). cmd does not stop on a failed `pwsh`
+unless each step checks `errorlevel` -- the bat does that.
 
-**Jenkins (Windows), `ci-windows.ps1` alone:** still resets `../Sneeze` to
-`origin/main`, rebuilds Sneeze (`build-windows.ps1 -All -Sync`), then builds
-Rubidium. Same SSH binding. Use this only when the job does not run
-`jenkins-sneeze-rubidium.bat` first.
-`-Sync` moves persistent `deps/repos/*` clones to each recipe's pinned tag when
-Sneeze bumps a dep (e.g. Halogen `v1.1.8`) without wiping the whole workspace.
-There is no separate Windows Sneeze artifact download - the sibling checkout
-**is** the engine build input. Pass `-Deploy` only when publishing to CDN.
+**Jenkins (Windows), `ci-windows.ps1` alone:** requires sibling `../Sneeze`
+already built. It does not git-sync or rebuild Sneeze. Same SSH binding for
+`git fetch origin main` before manifest register. Pass `-Deploy` only when
+publishing to CDN.
 
 **Standalone Sneeze Jenkins job** (`ci-sneeze-windows.ps1`): defaults to
 `-Fresh -Rebuild` (Sneeze source only - **does not** build new deps). When
@@ -313,4 +310,4 @@ Notes:
 
 ### Jenkins vs GHA
 
-Windows **Jenkins** rebuilds sibling `../Sneeze` and copies DLLs into `bin/`. Linux/macOS **GHA** consumes Sneeze dep artifacts; if Halogen/ANARI paths drift, re-run Sneeze **Build** on `main` and Rubidium with a fresh `sneeze_run_id` if needed.
+Windows **Jenkins** consumes sibling `../Sneeze` after the combined bat has already built Sneeze.lib, and copies DLLs into `bin/`. `ci-windows.ps1` does not git-sync Sneeze. Linux/macOS **GHA** consumes Sneeze dep artifacts; if Halogen/ANARI paths drift, re-run Sneeze **Build** on `main` and Rubidium with a fresh `sneeze_run_id` if needed.
