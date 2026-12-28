@@ -26,7 +26,8 @@ rem          Variable: GITHUB_TOKEN
 rem          Credentials: <your stored github-pat secret-text credential>
 rem   2. Add a Windows batch build step AFTER the PowerShell ci-windows.ps1 step:
 rem        call scripts\commit-manifest.cmd
-rem      Do NOT pass a hardcoded version (e.g. 0.0.1) — the commit message would
+rem      GitHub Build starts on VERSION, not on this manifest commit.
+rem      Do NOT pass a hardcoded version (e.g. 0.0.1) -- the commit message would
 rem      disagree with pkg/manifest.json after every VERSION bump. With no args,
 rem      version is read from the repo root VERSION file; platform defaults to
 rem      windows-x64; branch defaults to main. Override only for unusual cases:
@@ -39,7 +40,7 @@ rem   %2  Platform (default: windows-x64)
 rem   %3  Branch   (default: main)
 rem
 rem Required env vars:
-rem   GITHUB_TOKEN  -- GitHub PAT with Contents:write on the Rubidium repo.
+rem   GITHUB_TOKEN  -- GitHub PAT with Contents:write on this repo.
 rem ============================================================================
 
 set "RUBIDIUM_DIR=%~dp0.."
@@ -114,7 +115,7 @@ if errorlevel 1 (
    rem Identity is set inline via -c so we never mutate global git config on the
    rem agent. Without this, git falls back to user@hostname and emits a noisy
    rem "configured automatically" warning every CI run.
-   git -c user.name="Rubidium CI" -c user.email="ci@metaversal.local" commit -m "release(manifest): v%VERSION% %PLATFORM%"
+   git -c user.name="Rubidium CI" -c user.email="ci@metaversal.local" commit -m "release(manifest): v%VERSION% %PLATFORM% [skip ci]"
    if errorlevel 1 (
       echo ERROR: git commit failed.
       popd
