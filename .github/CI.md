@@ -29,9 +29,9 @@ writes `pkg/jenkins-build`, and that commit starts Windows.
 ## Flow
 
 ```
-find-sneeze  -> newest Sneeze Build Linux run (must be success + linux-libs)
-                android-libs from that same Linux run, when the run published it
-                newest Sneeze Build macOS run (must be success + macos-libs)
+find-sneeze  -> newest Sneeze Build All run (must be success + linux-libs
+                and macos-libs). android-libs from that same run, when present.
+                A filled-in sneeze_run_id uses that run instead.
    ↓
 linux / macos / android / quest
              -> checkout that run's Sneeze SHA, download that bundle,
@@ -39,23 +39,23 @@ linux / macos / android / quest
 ```
 
 Linux, macOS, Android, and Quest run in parallel after `find-sneeze`.
-Android and Quest both use `android-libs` from Sneeze Build Linux (the
-Android job on that workflow) plus host `linux-glslang` from the Linux run.
+Android and Quest both use `android-libs` from that same Sneeze Build All
+run, plus host `linux-glslang` from the Linux job on that run.
 Quest reuses the `sdl3-android` artifact. iOS stays disabled.
 
 ## Cross-repo artifact download
 
-`find-sneeze` reads the newest **Build Linux** run and the newest **Build macOS**
-run on Sneeze `main`. It does not skip a failed or in-progress run to reuse an
-older success. **The Rubidium workflow fails** when either latest run is not
-`success`, or when a successful run is missing `linux-libs` / `macos-libs`.
-`android-libs` comes from that same latest Linux run. Platform jobs do not run
-when `find-sneeze` fails.
+`find-sneeze` reads the newest **Build All** run on Sneeze `main`. It does not
+skip a failed or in-progress run to reuse an older success. **The Rubidium
+workflow fails** when that latest run is not `success`, or when a successful
+run is missing `linux-libs` / `macos-libs`. `android-libs` comes from that
+same run. A filled-in `sneeze_run_id` uses that run only, and does not fall
+back to Build All. Platform jobs do not run when `find-sneeze` fails.
 
 Sneeze CI sets `retention-days: 90` on uploaded deps (public repo maximum). Each platform also
 uploads a `${platform}-libs` bundle artifact. A run can stay green in the UI
-while its artifacts are already gone - trigger a fresh **Build** on `main` in
-`MetaversalCorp/Sneeze` if `find-sneeze` reports zero usable artifacts.
+while its artifacts are already gone - trigger a fresh **Build All** on `main` in
+`MetaversalCorp/Sneeze` if `find-sneeze` reports missing artifacts.
 
 **Manual override:** Re-run Rubidium **Build** via `workflow_dispatch`. Optional
 inputs: `sneeze_run_id` (numeric ID from the Sneeze run URL
@@ -89,9 +89,9 @@ expired, revoked, lacks scopes, or SSO was not authorized.
 `HTTP 403` from **Version branch** on the Sneeze ref usually means
 `SNEEZE_TOKEN` still has Contents read only. Raise it to Contents write.
 
-`No qualifying Sneeze CI run on main` with per-run counts like
-`linux=0 macos=0 android=0` means auth works but artifacts are missing or
-expired - re-run Sneeze **Build** on `main`, not Rubidium alone.
+A missing `linux-libs` or `macos-libs` on the chosen Sneeze run means auth
+works but artifacts are missing or expired - re-run Sneeze **Build All** on
+`main`, not Rubidium alone.
 
 ## Sneeze version policy
 
@@ -99,17 +99,18 @@ A **`VERSION`** push to Rubidium `main` starts Linux/macOS GHA. Typical
 release order:
 
 1. VERSION lands on `main`. GitHub **Build** and **Version branch** start. **Version branch** points branch `0.3.2`-style at that Rubidium commit and at Sneeze `main`.
-2. `find-sneeze` takes the newest Sneeze CI run on `main`.
+2. `find-sneeze` takes the newest Sneeze **Build All** run on `main`.
 3. Rubidium platform jobs check out that run's commit and download its artifacts.
 4. Deploy publishes those artifacts, commits `pkg/manifest.json`, and writes `pkg/jenkins-build`.
 5. Jenkins Poll SCM sees `pkg/jenkins-build`, builds Windows, and `commit-manifest.cmd` pushes the Windows entry in `pkg/manifest.json`.
 
-Rubidium consumes the **newest Sneeze CI run on `main`** for Build Linux and
-Build macOS (`find-sneeze` does not match feature branches, and does not fall
-back to an older green run). A failed latest Sneeze build fails Rubidium.
-Re-run Sneeze **Build** on `main` and wait for it to succeed before re-running
-Rubidium. Sneeze **Build All** already runs on its own pushes to `main`.
-Manual Rubidium **Build** does not create version branches.
+Rubidium consumes the **newest Sneeze Build All run on `main`**
+(`find-sneeze` does not match feature branches, and does not fall back to an
+older green run). A failed latest Sneeze Build All fails Rubidium. Re-run
+Sneeze **Build All** on `main` and wait for it to succeed before re-running
+Rubidium, or pass that successful run as `sneeze_run_id`. Sneeze **Build All**
+already runs on its own pushes to `main`. Manual Rubidium **Build** does not
+create version branches.
 
 **Jenkins (Windows), Rubidium job:** Git checks Rubidium out into
 `%WORKSPACE%\Rubidium`. One build step:
@@ -335,4 +336,4 @@ Notes:
 
 ### Jenkins vs GHA
 
-Windows **Jenkins** consumes sibling `../Sneeze` after the combined bat has already built Sneeze.lib, and copies DLLs into `bin/`. `ci-windows.ps1` does not git-sync Sneeze. Jenkins starts when Deploy writes `pkg/jenkins-build`. Linux/macOS **GHA** consumes Sneeze dep artifacts; if Halogen/ANARI paths drift, re-run Sneeze **Build** on `main` and Rubidium with a fresh `sneeze_run_id` if needed.
+Windows **Jenkins** consumes sibling `../Sneeze` after the combined bat has already built Sneeze.lib, and copies DLLs into `bin/`. `ci-windows.ps1` does not git-sync Sneeze. Jenkins starts when Deploy writes `pkg/jenkins-build`. Linux/macOS **GHA** consumes Sneeze dep artifacts; if Halogen/ANARI paths drift, re-run Sneeze **Build All** on `main` and Rubidium with a fresh `sneeze_run_id` if needed.
