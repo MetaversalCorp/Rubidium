@@ -729,7 +729,7 @@ div.defaults-note
 
    std::string HomeUrl () const
    {
-      return APPNATIVE::GetInstance ()->SettingToJSON ().value ("home", std::string (PRODUCT_HOME_URL));
+      return APPNATIVE::GetInstance ()->SettingToJSON ().value ("homepage", std::string (PRODUCT_HOME_URL));
    }
 
    static std::string LogoPath ()
@@ -1282,7 +1282,7 @@ div.defaults-note
       {
          std::string sTrimmed = sNew.substr (nFirst, nLast - nFirst + 1);
 
-         APPNATIVE::GetInstance ()->SettingToJSON ()["home"] = sTrimmed;
+         APPNATIVE::GetInstance ()->SettingToJSON ()["homepage"] = sTrimmed;
          m_pHomeValue->SetInnerRML (UTILS::Escape (sTrimmed));
       }
 

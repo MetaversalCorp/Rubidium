@@ -191,7 +191,7 @@ bool APPFRAMETAB_SDL::Init (void* pParentNative, int nContentTop, int nWidth, in
 
       nlohmann::json& jSettings = APPNATIVE::GetInstance ()->SettingToJSON ();
 
-      m_sUrl = jSettings["home"];
+      m_sUrl = jSettings["homepage"];
 
       bResult = CreateContext ();
    }

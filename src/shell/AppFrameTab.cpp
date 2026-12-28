@@ -221,7 +221,7 @@ bool APPFRAMETAB_NATIVE::Init (HWND hwndParent, int nX, int nY, int nWidth, int 
 
       nlohmann::json& jSettings = APPNATIVE::GetInstance ()->SettingToJSON ();
 
-      m_sUrl      = jSettings["home"];
+      m_sUrl      = jSettings["homepage"];
       m_eSession  = eSession;
 
       APPNATIVE::GetInstance ()->UrlHistory_Add (m_sUrl);

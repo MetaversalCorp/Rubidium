@@ -32,7 +32,7 @@ APP::APP (std::string sHomePath, ILOGGER* pILogger) :
    nlohmann::json jParsed;
    nlohmann::json jDefaults = {
       {
-         "home", PRODUCT_HOME_URL
+         "homepage", PRODUCT_HOME_URL
       },
       {
          "window", {
