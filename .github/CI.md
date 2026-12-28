@@ -6,15 +6,19 @@ no Sneeze deps are built here.
 
 ## Workflow
 
-Single file: **`build.yml`**. One job per platform + `find-sneeze` upfront.
+**`build.yml`** is one job per platform + `find-sneeze` upfront.
+**`version-branch.yml`** runs on the same `VERSION` push.
 
 **Triggers:** push to `main` that changes **`VERSION`** runs **Build** (release
-cut) with macOS **sign + notarize + Deploy**. Deploy commits `pkg/manifest.json`
-and **`pkg/jenkins-build`**. Jenkins watches that flag file and builds Windows
-after GitHub finishes. Manifest-only commits from Deploy / `commit-manifest.cmd`
-do not retrigger Build. Manual **Build** (`workflow_dispatch`) has **Deploy**
-and **Notarize** checkboxes (both unchecked by default); check them for
-production manual runs.
+cut) with macOS **sign + notarize + Deploy**. The same VERSION push also runs
+**Version branch**, which creates a branch named from the `VERSION` file
+(`0.3.2`) at that commit, or moves that branch if it already exists. The same
+name is created or moved on Sneeze, pointing at Sneeze `main` at that moment.
+Deploy commits `pkg/manifest.json` and **`pkg/jenkins-build`**. Jenkins watches
+that flag file and builds Windows after GitHub finishes. Manifest-only commits
+from Deploy / `commit-manifest.cmd` do not retrigger Build. Manual **Build**
+(`workflow_dispatch`) has **Deploy** and **Notarize** checkboxes (both
+unchecked by default); check them for production manual runs.
 
 **Jenkins (Prod-Rubidium):** **Poll SCM** + Git **Additional Behaviours** ->
 **Polling ignores commits in certain paths** -> **Included Regions**:
@@ -61,15 +65,19 @@ for faster sign-only test builds); **Deploy** (run Deploy after success).
 Each platform job then uses `actions/download-artifact@v4` with
 `repository: MetaversalCorp/Sneeze` and `run-id` to pull pre-built deps.
 
-Requires `SNEEZE_TOKEN` secret on **Rubidium** (read-only PAT for the private
-**Sneeze** repo). **When Sneeze goes public, this token is no longer needed.**
+Requires `SNEEZE_TOKEN` secret on **Rubidium**. `find-sneeze` uses it to read
+Sneeze Actions runs and artifacts. **Version branch** uses it to create or move
+the matching branch on Sneeze.
 
 ### `SNEEZE_TOKEN` setup
 
 1. GitHub -> **Settings -> Developer settings -> Personal access tokens** (classic
    or fine-grained).
-2. Grant **read** access to `MetaversalCorp/Sneeze` (classic: `repo` scope;
-   fine-grained: **Contents: Read**, **Actions: Read**).
+2. Grant access to `MetaversalCorp/Sneeze`:
+   - Classic: `repo` scope.
+   - Fine-grained: **Contents: Read and write**, **Actions: Read**.
+     Contents write is required so **Version branch** can create or move the
+     matching branch on Sneeze.
 3. If the org uses **SAML SSO**, open the token and click **Configure SSO** ->
    authorize **MetaversalCorp**.
 4. Rubidium -> **Settings -> Secrets and variables -> Actions** -> secret name
@@ -78,17 +86,30 @@ Requires `SNEEZE_TOKEN` secret on **Rubidium** (read-only PAT for the private
 `HTTP 401 Bad credentials` in `find-sneeze` means the secret is missing,
 expired, revoked, lacks scopes, or SSO was not authorized.
 
+`HTTP 403` from **Version branch** on the Sneeze ref usually means
+`SNEEZE_TOKEN` still has Contents read only. Raise it to Contents write.
+
 `No qualifying Sneeze CI run on main` with per-run counts like
 `linux=0 macos=0 android=0` means auth works but artifacts are missing or
 expired - re-run Sneeze **Build** on `main`, not Rubidium alone.
 
 ## Sneeze version policy
 
+A **`VERSION`** push to Rubidium `main` starts Linux/macOS GHA. Typical
+release order:
+
+1. VERSION lands on `main`. GitHub **Build** and **Version branch** start. **Version branch** points branch `0.3.2`-style at that Rubidium commit and at Sneeze `main`.
+2. `find-sneeze` takes the newest Sneeze CI run on `main`.
+3. Rubidium platform jobs check out that run's commit and download its artifacts.
+4. Deploy publishes those artifacts, commits `pkg/manifest.json`, and writes `pkg/jenkins-build`.
+5. Jenkins Poll SCM sees `pkg/jenkins-build`, builds Windows, and `commit-manifest.cmd` pushes the Windows entry in `pkg/manifest.json`.
+
 Rubidium consumes the **newest Sneeze CI run on `main`** for Build Linux and
 Build macOS (`find-sneeze` does not match feature branches, and does not fall
 back to an older green run). A failed latest Sneeze build fails Rubidium.
 Re-run Sneeze **Build** on `main` and wait for it to succeed before re-running
-Rubidium.
+Rubidium. Sneeze **Build All** already runs on its own pushes to `main`.
+Manual Rubidium **Build** does not create version branches.
 
 **Jenkins (Windows), Rubidium job:** Git checks Rubidium out into
 `%WORKSPACE%\Rubidium`. One build step:

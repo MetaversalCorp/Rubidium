@@ -1,0 +1,89 @@
+name: Version branch
+run-name: Version branch ${{ github.sha }}
+
+# A VERSION change on main starts GitHub Build and this workflow.
+# This workflow points a branch named from that VERSION file at the same commit.
+# It also points a branch of the same name on Sneeze at Sneeze main.
+# If either branch already exists, it is moved to the new commit.
+# Jenkins still starts later, when Deploy writes pkg/jenkins-build.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - VERSION
+
+permissions:
+  contents: write
+
+concurrency:
+  group: version-branch
+  cancel-in-progress: false
+
+env:
+  SNEEZE_REPO: MetaversalCorp/Sneeze
+
+jobs:
+  point-branch:
+    name: Point version branch
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Check out the VERSION commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+
+      - name: Create or move the version branches
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SNEEZE_TOKEN: ${{ secrets.SNEEZE_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          VERSION=$(tr -d ' \r\n' < VERSION)
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          then
+            echo "::error::VERSION is not a branch-safe version number: '${VERSION}'"
+            exit 1
+          fi
+
+          point_branch() {
+            local repo="$1"
+            local sha="$2"
+            local token="$3"
+            if GH_TOKEN="$token" gh api "repos/${repo}/git/ref/heads/${VERSION}" >/dev/null 2>&1
+            then
+              GH_TOKEN="$token" gh api --method PATCH \
+                "repos/${repo}/git/refs/heads/${VERSION}" \
+                -f sha="${sha}" \
+                -F force=true
+              echo "Moved ${repo} branch ${VERSION} to ${sha}"
+            else
+              GH_TOKEN="$token" gh api --method POST \
+                "repos/${repo}/git/refs" \
+                -f ref="refs/heads/${VERSION}" \
+                -f sha="${sha}"
+              echo "Created ${repo} branch ${VERSION} at ${sha}"
+            fi
+          }
+
+          if [ -z "${SNEEZE_TOKEN:-}" ]
+          then
+            echo "::error::SNEEZE_TOKEN is not set. It needs Contents: Write on ${SNEEZE_REPO} to create the version branch."
+            exit 1
+          fi
+
+          SNEEZE_SHA=$(GH_TOKEN="$SNEEZE_TOKEN" gh api "repos/${SNEEZE_REPO}/commits/main" --jq .sha)
+          if ! [[ "$SNEEZE_SHA" =~ ^[0-9a-fA-F]{40}$ ]]
+          then
+            echo "::error::Could not read Sneeze main SHA."
+            exit 1
+          fi
+
+          echo "VERSION=${VERSION}"
+          echo "RUBIDIUM_SHA=${GITHUB_SHA}"
+          echo "SNEEZE_SHA=${SNEEZE_SHA}"
+
+          point_branch "${GITHUB_REPOSITORY}" "${GITHUB_SHA}" "${GH_TOKEN}"
+          point_branch "${SNEEZE_REPO}" "${SNEEZE_SHA}" "${SNEEZE_TOKEN}"
