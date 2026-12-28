@@ -4,20 +4,20 @@
 #
 # Designed for a Jenkins freestyle job with the GitHub plugin.
 # Poll SCM + Git Additional Behaviours -> "Polling ignores commits in certain
-# paths" -> Included Regions: VERSION (manifest-only pushes do not rebuild).
+# paths" -> Included Regions: pkg/jenkins-build (VERSION starts GitHub, not Jenkins).
 # Or disable Poll SCM / GitHub hook and use Build now only.
 #
 #   Build step: "Execute Windows PowerShell Command"
 #   Command:    powershell -ExecutionPolicy Bypass -File scripts\ci-windows.ps1
 #
 # What it does:
-#   1. Fast-forwards ../Sneeze to origin/main (unless SKIP_SNEEZE_SYNC=1).
-#   2. Rebuilds Sneeze from that checkout (-All, stamp-cached deps) so headers,
-#      Sneeze.lib, and third-party deps match the latest main output. Dep stamps
-#      are cleared when deps/*.cmake or deps/CMakeLists.txt change; CI fails if
-#      scripts/build-windows.ps1 $DepsOrdered drifts from deps/CMakeLists.txt.
-#   3. Builds Rubidium deps + Rubidium.exe + RubidiumSetup.exe (stamp-cached).
-#   4. Signs binaries with Azure Trusted Signing (Authenticode).
+#   1. Requires sibling ../Sneeze already built (ci-sneeze-windows.ps1). This
+#      script does not git-sync or -All -Sync the engine. Jenkins: run the
+#      combined bat, which syncs and builds Sneeze first.
+#   2. Builds Rubidium deps + Rubidium.exe + RubidiumSetup.exe (stamp-cached).
+#      CMake still compiles Sneeze.lib inline from the sibling source against
+#      Sneeze's already-built third-party libs.
+#   3. Signs binaries with Azure Trusted Signing (Authenticode).
 #   4. Generates the NSIS installer (CPack) - contains signed binaries.
 #      Before CPack, removes any stale Rubidium-*.exe left in pkg/ from a prior
 #      run so a VERSION bump cannot leave an old installer next to the new one
@@ -47,8 +47,9 @@
 # Prerequisites on the Jenkins agent:
 #   Visual Studio 2022 (Desktop C++), CMake 3.24+, Git, NSIS.
 #   Must run from a Developer PowerShell for VS 2022 (or equivalent env vars).
-#   Sneeze is a sibling directory (../Sneeze). Each run syncs origin/main and
-#   rebuilds Sneeze before Rubidium (set SKIP_SNEEZE_SYNC=1 to pin a local checkout).
+#   Sneeze is a sibling directory (../Sneeze) produced by the combined Jenkins
+#   job. This script fails if that tree is missing or has no Sneeze.lib.
+#   Do not clone/fetch/reset Sneeze from here.
 #
 #   For signing:
 #     .NET 8.0 Runtime, Azure CLI (az), Azure Artifact Signing Client Tools.
@@ -65,19 +66,15 @@
 #   SKIP_PACKAGE     - Set to '1' to skip installer + manifest steps
 #   SKIP_PROMOTE     - Set to '1' to register but not promote to stable
 #   SKIP_UPLOAD      - Set to '1' to force-skip CDN upload even with -Deploy
-#   SKIP_SNEEZE_SYNC - Set to '1' to skip git pull on ../Sneeze (local / already synced)
-#   SKIP_SNEEZE_BUILD - Set to '1' to skip the Sneeze -All rebuild and use the
-#                         existing sibling ../Sneeze directory. Requires
-#                         Sneeze.lib from the separate Sneeze Jenkins job.
-#                         scripts\jenkins-sneeze-rubidium.bat sets this.
-#                         This script does not clone Sneeze.
 #
-# Jenkins SSH (sibling ../Sneeze fetch):
+# Jenkins SSH (git fetch origin main for the manifest):
 #   SCM Credentials do not apply to git fetch in this script. Bind the same
 #   SSH User Private Key used for SCM (e.g. LA2-JENKINSOS):
 #     Key File Variable:     SNEEZE_CI_SSH_KEY
 #     Passphrase Variable:   SNEEZE_CI_SSH_PASSPHRASE
 #   Same binding as the Sneeze Jenkins job (ci-sneeze-windows.ps1).
+#   This script does not fetch Sneeze. The key is loaded so later
+#   git fetch origin main can read pkg/manifest.json.
 #
 # Flags:
 #   -Config Debug|Release   Build configuration (default: Release)
@@ -140,7 +137,7 @@ if (-not $Deploy) {
 }
 
 # ---------------------------------------------------------------------------
-# Git SSH for sibling ../Sneeze fetch (and any later git@github.com calls).
+# Git SSH for git fetch origin main (manifest) and any later git@github.com calls.
 # Jenkins SCM credentials never reach this process - bind SNEEZE_CI_SSH_KEY.
 # ---------------------------------------------------------------------------
 function Enable-CiSshAuth {
@@ -211,22 +208,14 @@ In the Jenkins binding, set Passphrase Variable to SNEEZE_CI_SSH_PASSPHRASE.
       Write-Host '  Using existing SSH agent / GIT_SSH_COMMAND from the job environment'
       Write-Host ''
    }
-   elseif ($env:SKIP_SNEEZE_SYNC -ne '1') {
-      Write-Host '  WARNING: no SNEEZE_CI_SSH_KEY - sibling Sneeze git fetch may fail under Jenkins.'
+   else {
+      Write-Host '  WARNING: no SNEEZE_CI_SSH_KEY - git fetch origin main may fail under Jenkins.'
       Write-Host '  Bind the SCM SSH credential as SNEEZE_CI_SSH_KEY (+ PASSPHRASE) - see script header.'
       Write-Host ''
    }
 }
 
-# This Jenkins step uses the Sneeze job's existing tree. It does not fetch
-# Sneeze, so the Sneeze deploy key is unused even if the job still binds it.
-if ($env:SKIP_SNEEZE_SYNC -eq '1') {
-   Write-Host '  Sneeze git sync skipped - SNEEZE_CI_SSH_KEY is not used'
-   Write-Host ''
-}
-else {
-   Enable-CiSshAuth
-}
+Enable-CiSshAuth
 
 $ScriptDir    = Split-Path -Parent $MyInvocation.MyCommand.Path
 $RubidiumDir   = Resolve-Path (Join-Path $ScriptDir '..')
@@ -383,97 +372,34 @@ function Test-RubidiumCanvasApi {
    return $bOk
 }
 
-if ($env:SKIP_SNEEZE_SYNC -ne '1') {
-   Write-Host ''
-   Write-Host '============================================================'
-   Write-Host '  Sync Sneeze (origin/main)'
-   Write-Host '============================================================'
-   Push-Location $SneezeDir
-   try {
-      git fetch origin main
-      if ($LASTEXITCODE -ne 0) {
-         Write-Error "git fetch failed in $SneezeDir"
-         exit 1
-      }
-      git merge --ff-only origin/main
-      if ($LASTEXITCODE -ne 0) {
-         Write-Error "Sneeze at $SneezeDir is not a fast-forward from origin/main - resolve manually, then re-run."
-         exit 1
-      }
-      # Jenkins agents must never compile with a mixed src/include tree left by
-      # a partial checkout or local edits on tracked headers.
-      git reset --hard origin/main
-      if ($LASTEXITCODE -ne 0) {
-         Write-Error "git reset --hard origin/main failed in $SneezeDir"
-         exit 1
-      }
-      $script:SneezeHead = git rev-parse HEAD
-      $sHeadShort = git rev-parse --short HEAD
-      Write-Host "  Sneeze HEAD = $sHeadShort ($(git log -1 --format='%s'))"
-   }
-   finally {
-      Pop-Location
-   }
+Write-Host ''
+Write-Host '============================================================'
+Write-Host '  Use Sneeze (already built)'
+Write-Host '============================================================'
+$sHeadShort = (git -C $SneezeDir rev-parse --short HEAD).Trim()
+$sHeadSubj  = git -C $SneezeDir log -1 --format='%s'
+Write-Host "  Tree = $SneezeDir"
+Write-Host "  HEAD = $sHeadShort ($sHeadSubj)"
+$SneezeLib = Join-Path $SneezeDir "builds\$Platform\install\$ConfigLower\lib\Sneeze.lib"
+Write-Host "  Lib  = $SneezeLib"
+if (-not (Test-Path -LiteralPath $SneezeLib)) {
+   Write-Error @"
+Sneeze.lib is missing at $SneezeLib.
+This workspace only has Sneeze source until ci-sneeze-windows.ps1 builds it.
+In the sneeze-rubidium job run scripts\jenkins-sneeze-rubidium.bat (sync, then -Incremental, then this script).
+Or, as a prior step in this same workspace:
+  pwsh -File `"$SneezeDir\scripts\ci-sneeze-windows.ps1`" -Config $Config -Incremental
+A clone/fetch of Sneeze is not a build. Do not skip the engine step.
+"@
+   exit 1
 }
 
 if (-not (Test-SneezeNetworkApi $SneezeDir)) {
    Write-Error @"
 Sneeze headers at $SneezeDir do not match this Rubidium revision (API surface check failed).
-Ensure Sneeze origin/main has finished building, then re-run. If Rubidium merged first,
-wait for the Sneeze main build to complete and try again.
+Build Sneeze origin/main first, then re-run this job.
 "@
    exit 1
-}
-
-# ---- Build Sneeze (latest origin/main output) ------------------------------
-
-function Clear-SneezeStaleRmlUiStamp {
-   param (
-      [string] $SneezeRoot,
-      [string] $BuildConfig
-   )
-   $cfgSlug = $BuildConfig.ToLower()
-   $cache   = Join-Path $SneezeRoot "deps\builds\windows-x64\$cfgSlug\libs\RmlUi\build\CMakeCache.txt"
-   $stamp   = Join-Path $SneezeRoot "deps\builds\windows-x64\$cfgSlug\build\.dep-stamps\rmlui.done"
-   if (-not (Test-Path $cache)) {
-      return
-   }
-   $match = Select-String -Path $cache -Pattern '^RMLUI_FONT_ENGINE:STRING=(.+)$' -ErrorAction SilentlyContinue | Select-Object -First 1
-   if ($match -and $match.Matches[0].Groups[1].Value.Trim() -eq 'none') {
-      Write-Host '  Stale RmlUi (RMLUI_FONT_ENGINE=none); clearing rmlui stamp so -All rebuilds it with FreeType'
-      Remove-Item -Force -ErrorAction SilentlyContinue $stamp
-   }
-}
-
-if ($env:SKIP_SNEEZE_BUILD -eq '1') {
-   Write-Host ''
-   Write-Host '============================================================'
-   Write-Host '  Use Sneeze (already built)'
-   Write-Host '============================================================'
-   $SneezeLib = Join-Path $SneezeDir "builds\$Platform\install\$ConfigLower\lib\Sneeze.lib"
-   Write-Host "  Lib = $SneezeLib"
-   if (-not (Test-Path -LiteralPath $SneezeLib)) {
-      Write-Error @"
-Sneeze.lib is missing at $SneezeLib.
-The Sneeze Jenkins job builds that directory. This job does not clone or build Sneeze.
-"@
-      exit 1
-   }
-}
-else {
-   Write-Host ''
-   Write-Host '============================================================'
-   Write-Host '  Build Sneeze (origin/main, stamp-cached)'
-   Write-Host '============================================================'
-   if ($script:SneezeHead) {
-      Write-Host "  Sneeze commit = $(git -C $SneezeDir rev-parse --short $script:SneezeHead)"
-   }
-   Clear-SneezeStaleRmlUiStamp -SneezeRoot $SneezeDir -BuildConfig $Config
-   & "$SneezeDir\scripts\build-windows.ps1" -All -Config $Config -Sync
-   if ($LASTEXITCODE -ne 0) {
-      Write-Error "Sneeze build failed at $SneezeDir - fix Sneeze main before building Rubidium."
-      exit 1
-   }
 }
 
 Push-Location $RubidiumDir

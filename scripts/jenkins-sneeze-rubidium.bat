@@ -22,7 +22,5 @@ pwsh -ExecutionPolicy Bypass -File "%WORKSPACE%\Sneeze\scripts\ci-sneeze-windows
 if errorlevel 1 exit /b %ERRORLEVEL%
 
 set SNEEZE_DIR=%WORKSPACE%\Sneeze
-set SKIP_SNEEZE_SYNC=1
-set SKIP_SNEEZE_BUILD=1
 pwsh -ExecutionPolicy Bypass -File "%WORKSPACE%\Rubidium\scripts\ci-windows.ps1" -Config Release %*
 exit /b %ERRORLEVEL%

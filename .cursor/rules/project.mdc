@@ -206,8 +206,8 @@ Rubidium/
 │   ├── build-linux.sh     Linux entry point
 │   ├── build-macos.sh     macOS entry point
 │   ├── build-windows.ps1  Windows entry point
-│   ├── ci-windows.ps1     Jenkins CI entry (builds Rubidium; also builds Sneeze unless SKIP_SNEEZE_BUILD=1)
-│   └── jenkins-sneeze-rubidium.bat  Jenkins step: build Rubidium against the existing sibling Sneeze directory (does not clone or build Sneeze)
+│   ├── ci-windows.ps1     Jenkins CI entry (builds Rubidium against an already-built sibling Sneeze)
+│   └── jenkins-sneeze-rubidium.bat  Jenkins step: sync and build sibling Sneeze, then build Rubidium
 ├── android/               Android build assets
 ├── ios/                   iOS build assets
 ├── macos/                 macOS build assets
@@ -430,9 +430,9 @@ Rubidium uses a split CI strategy:
 call "%WORKSPACE%\Rubidium\scripts\jenkins-sneeze-rubidium.bat"
 ```
 
-The engine directory is `%WORKSPACE%\Sneeze` (`C:\j\ga\Sneeze` on the agent), next to Rubidium. The Sneeze Jenkins job is moved to that directory; this step does not clone or build it and does not use `SNEEZE_CI_SSH_KEY`. The bat sets `SNEEZE_DIR` to `%WORKSPACE%\Sneeze`, `SKIP_SNEEZE_SYNC=1`, and `SKIP_SNEEZE_BUILD=1`, then runs `ci-windows.ps1`. Rubidium fails if that directory has no `Sneeze.lib`. The Sneeze job is what updates and builds that tree.
+The engine directory is `%WORKSPACE%\Sneeze` (`C:\j\ga\Sneeze` on the agent), next to Rubidium. The combined bat syncs Sneeze, builds it with `ci-sneeze-windows.ps1 -SkipSync -Incremental`, sets `SNEEZE_DIR` to `%WORKSPACE%\Sneeze`, then runs `ci-windows.ps1`. Bind `SNEEZE_CI_SSH_KEY`. `ci-windows.ps1` does not clone, fetch, or build Sneeze. Rubidium fails if that directory has no `Sneeze.lib`.
 
-Calling `ci-windows.ps1` directly (no bat) still fetches `../Sneeze` and runs `build-windows.ps1 -All -Sync` before Rubidium. `jenkins-server3.bat` and `jenkins-build-only.bat` use that direct path.
+Calling `ci-windows.ps1` directly (no bat) also requires sibling Sneeze already built. `jenkins-server3.bat` and `jenkins-build-only.bat` use that direct path.
 
 **Jenkins prerequisites:** Visual Studio 2022, CMake 3.24+, Git, Rust/Cargo, Python 3, Go, NASM, NSIS. The agent must run in a "Developer PowerShell for VS 2022" environment. Environment variable `SNEEZE_REPO_URL` must point to the Sneeze Git clone URL.
 

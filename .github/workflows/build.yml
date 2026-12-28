@@ -12,7 +12,7 @@ on:
     inputs:
       sneeze_run_id:
         description: >-
-          Optional Sneeze workflow run ID (from github.com/.../actions/runs/ID).
+          Optional Sneeze Build All run ID (from github.com/.../actions/runs/ID).
           Skips auto-discovery when set.
         required: false
         type: string
@@ -60,7 +60,7 @@ jobs:
           retention-days: 7
 
   # ---------------------------------------------------------------------------
-  # Find matching Sneeze CI run — same branch, fallback to main
+  # Find matching Sneeze CI run — newest Build All on main, unless specified
   # ---------------------------------------------------------------------------
 
   find-sneeze:
@@ -330,8 +330,8 @@ jobs:
             return 0
           }
 
-          # Sneeze publishes Linux and macOS from separate workflows. Android
-          # libs come from the Android job on that same Build Linux run.
+          # Sneeze publishes Linux, Android, and macOS from one Build All run.
+          # Build Linux and Build macOS are manual rebuilds only.
           has_artifact() {
             local rid="$1"
             local want="$2"
@@ -386,74 +386,68 @@ jobs:
             gh api "repos/${{ env.SNEEZE_REPO }}/actions/runs/$1" --jq .head_sha
           }
 
-          LINUX_RUN=""
-          MACOS_RUN=""
+          RUN_ID=""
           ANDROID_RUN=""
           MANUAL_RUN_ID="${{ github.event.inputs.sneeze_run_id }}"
           if [ -n "$MANUAL_RUN_ID" ]
           then
             log "workflow_dispatch sneeze_run_id=${MANUAL_RUN_ID}"
+            if ! [[ "$MANUAL_RUN_ID" =~ ^[0-9]+$ ]]
+            then
+              echo "::error::sneeze_run_id must be a numeric Sneeze run ID." >&2
+              exit 1
+            fi
             MANUAL_CONCLUSION=$(gh api "repos/${{ env.SNEEZE_REPO }}/actions/runs/${MANUAL_RUN_ID}" --jq '.conclusion // "none"')
             if [ "$MANUAL_CONCLUSION" != "success" ]
             then
               echo "::error::sneeze_run_id ${MANUAL_RUN_ID} concluded ${MANUAL_CONCLUSION}, not success." >&2
               exit 1
             fi
-            if has_artifact "$MANUAL_RUN_ID" linux-libs
+            RUN_ID="$MANUAL_RUN_ID"
+          else
+            log "Requiring the latest Sneeze Build All run to have succeeded with linux-libs and macos-libs..."
+            RUN_ID=$(require_latest_artifact build-all.yml linux-libs | tail -n 1)
+            if ! has_artifact "$RUN_ID" macos-libs
             then
-              LINUX_RUN="$MANUAL_RUN_ID"
-            fi
-            if has_artifact "$MANUAL_RUN_ID" macos-libs
-            then
-              MACOS_RUN="$MANUAL_RUN_ID"
-            fi
-            if has_artifact "$MANUAL_RUN_ID" android-libs
-            then
-              ANDROID_RUN="$MANUAL_RUN_ID"
+              echo "::error::Latest Sneeze build-all.yml run ${RUN_ID} succeeded but is missing macos-libs." >&2
+              exit 1
             fi
           fi
-          if [ -z "$LINUX_RUN" ]
+          if ! has_artifact "$RUN_ID" linux-libs
           then
-            log "Requiring the latest Sneeze Build Linux run to have succeeded with linux-libs..."
-            LINUX_RUN=$(require_latest_artifact build-linux.yml linux-libs | tail -n 1)
+            echo "::error::Sneeze run ${RUN_ID} is missing linux-libs." >&2
+            exit 1
           fi
-          if [ -z "$MACOS_RUN" ]
+          if ! has_artifact "$RUN_ID" macos-libs
           then
-            log "Requiring the latest Sneeze Build macOS run to have succeeded with macos-libs..."
-            MACOS_RUN=$(require_latest_artifact build-macos.yml macos-libs | tail -n 1)
+            echo "::error::Sneeze run ${RUN_ID} is missing macos-libs." >&2
+            exit 1
           fi
-          if [ -z "$ANDROID_RUN" ]
+          if has_artifact "$RUN_ID" android-libs
           then
-            log "Checking android-libs on the same latest Build Linux run ${LINUX_RUN}..."
-            if has_artifact "$LINUX_RUN" android-libs
-            then
-              ANDROID_RUN="$LINUX_RUN"
-            fi
+            ANDROID_RUN="$RUN_ID"
           fi
-          if ! [[ "$LINUX_RUN" =~ ^[0-9]+$ ]] || ! [[ "$MACOS_RUN" =~ ^[0-9]+$ ]]
+          if ! [[ "$RUN_ID" =~ ^[0-9]+$ ]]
           then
-            echo "::error::Need a Sneeze Build Linux run with linux-libs and a Build macOS run with macos-libs on main."
+            echo "::error::Need a Sneeze Build All run with linux-libs and macos-libs on main."
             log "::endgroup::"
             exit 1
           fi
-          LINUX_SHA=$(run_sha "$LINUX_RUN")
-          MACOS_SHA=$(run_sha "$MACOS_RUN")
-          log "linux run ${LINUX_RUN} sha ${LINUX_SHA}"
-          log "macos run ${MACOS_RUN} sha ${MACOS_SHA}"
-          echo "run_id=$LINUX_RUN" >> "$GITHUB_OUTPUT"
-          echo "linux_run_id=$LINUX_RUN" >> "$GITHUB_OUTPUT"
-          echo "macos_run_id=$MACOS_RUN" >> "$GITHUB_OUTPUT"
-          echo "linux_sha=$LINUX_SHA" >> "$GITHUB_OUTPUT"
-          echo "macos_sha=$MACOS_SHA" >> "$GITHUB_OUTPUT"
+          RUN_SHA=$(run_sha "$RUN_ID")
+          log "run ${RUN_ID} sha ${RUN_SHA}"
+          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+          echo "linux_run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+          echo "macos_run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+          echo "linux_sha=$RUN_SHA" >> "$GITHUB_OUTPUT"
+          echo "macos_sha=$RUN_SHA" >> "$GITHUB_OUTPUT"
           echo "branch=main" >> "$GITHUB_OUTPUT"
           if [[ "$ANDROID_RUN" =~ ^[0-9]+$ ]]
           then
-            ANDROID_SHA=$(run_sha "$ANDROID_RUN")
-            log "android run ${ANDROID_RUN} sha ${ANDROID_SHA}"
+            log "android run ${ANDROID_RUN} sha ${RUN_SHA}"
             echo "android_run_id=$ANDROID_RUN" >> "$GITHUB_OUTPUT"
-            echo "android_sha=$ANDROID_SHA" >> "$GITHUB_OUTPUT"
+            echo "android_sha=$RUN_SHA" >> "$GITHUB_OUTPUT"
           else
-            log "No android-libs on main yet. Android and Quest will be skipped."
+            log "No android-libs on this Sneeze run. Android and Quest will be skipped."
             echo "android_run_id=" >> "$GITHUB_OUTPUT"
             echo "android_sha=" >> "$GITHUB_OUTPUT"
           fi
