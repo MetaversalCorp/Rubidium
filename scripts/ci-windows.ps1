@@ -72,12 +72,14 @@
 #                         scripts\jenkins-sneeze-rubidium.bat sets this.
 #                         This script does not clone Sneeze.
 #
-# Jenkins SSH (sibling ../Sneeze fetch):
+# Jenkins SSH (sibling ../Sneeze fetch, and git fetch origin main for the manifest):
 #   SCM Credentials do not apply to git fetch in this script. Bind the same
 #   SSH User Private Key used for SCM (e.g. LA2-JENKINSOS):
 #     Key File Variable:     SNEEZE_CI_SSH_KEY
 #     Passphrase Variable:   SNEEZE_CI_SSH_PASSPHRASE
 #   Same binding as the Sneeze Jenkins job (ci-sneeze-windows.ps1).
+#   SKIP_SNEEZE_SYNC=1 skips the Sneeze fetch; the key is still loaded so
+#   later git fetch origin main can read pkg/manifest.json.
 #
 # Flags:
 #   -Config Debug|Release   Build configuration (default: Release)
@@ -218,15 +220,9 @@ In the Jenkins binding, set Passphrase Variable to SNEEZE_CI_SSH_PASSPHRASE.
    }
 }
 
-# This Jenkins step uses the Sneeze job's existing tree. It does not fetch
-# Sneeze, so the Sneeze deploy key is unused even if the job still binds it.
-if ($env:SKIP_SNEEZE_SYNC -eq '1') {
-   Write-Host '  Sneeze git sync skipped - SNEEZE_CI_SSH_KEY is not used'
-   Write-Host ''
-}
-else {
-   Enable-CiSshAuth
-}
+# Always load SNEEZE_CI_SSH_KEY when bound. SKIP_SNEEZE_SYNC only skips the
+# sibling Sneeze fetch; Manifest register still runs git fetch origin main.
+Enable-CiSshAuth
 
 $ScriptDir    = Split-Path -Parent $MyInvocation.MyCommand.Path
 $RubidiumDir   = Resolve-Path (Join-Path $ScriptDir '..')
