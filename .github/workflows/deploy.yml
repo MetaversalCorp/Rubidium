@@ -4,11 +4,13 @@
 # 2. Stage download/ + releases/<version>/ (scripts/layout-cdn-artifacts.sh).
 # 3. Generate pkg/manifest.json from staged files (SHA-256, promote current.stable).
 # 4. SCP rubidium/ tree to Buru (DEPLOY_* secrets).
-# 5. Commit and push pkg/manifest.json.
+# 5. Commit and push pkg/manifest.json and pkg/jenkins-build.
 #
 # Auto-runs when Build completes successfully on main (VERSION push or manual
 # Build with Deploy checked). Manual Build without Deploy skips this workflow.
 # Manifest-only pushes do not re-trigger Build (see build.yml paths: VERSION).
+# This job commits pkg/manifest.json and pkg/jenkins-build.
+# Jenkins Poll SCM watches pkg/jenkins-build and starts the Windows build.
 # Jenkins still owns windows-x64 manifest registration separately.
 #
 name: Deploy
@@ -313,7 +315,7 @@ jobs:
           rm -f ~/.ssh/deploy_key
           echo "SCP complete."
 
-      - name: Commit and push manifest
+      - name: Commit and push manifest and Jenkins flag
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           MANIFEST_CDN_URL: ${{ secrets.MANIFEST_CDN_URL }}
@@ -326,18 +328,22 @@ jobs:
           export MANIFEST_CDN_URL="${MANIFEST_CDN_URL:-$DEFAULT_CDN}"
           git fetch origin "$BRANCH"
           # Jenkins or a prior deploy may have updated manifest.json on main while
-          # this job was uploading to CDN — merge by re-registering on latest main.
+          # this job was uploading to CDN - merge by re-registering on latest main.
           git checkout "origin/${BRANCH}" -- pkg/manifest.json
           chmod +x scripts/register-manifest-staged.sh
           bash scripts/register-manifest-staged.sh \
             "${STAGING_DIR}/rubidium/releases/${RUBIDIUM_VERSION}" \
             "$(pwd)"
           git checkout -B "$BRANCH" "origin/${BRANCH}"
-          git add pkg/manifest.json
+          # Flag file Jenkins watches. Content changes on every successful Deploy
+          # so Poll SCM sees a new commit even if the version string repeats.
+          printf 'version=%s\nsha=%s\nrun=%s\n' \
+            "${RUBIDIUM_VERSION}" "${GITHUB_SHA}" "${GITHUB_RUN_ID}" > pkg/jenkins-build
+          git add pkg/manifest.json pkg/jenkins-build
           if git diff --staged --quiet
           then
-            echo "pkg/manifest.json unchanged — nothing to commit."
+            echo "pkg/manifest.json and pkg/jenkins-build unchanged - nothing to commit."
             exit 0
           fi
-          git commit -m "release(manifest): register CDN artifacts v${RUBIDIUM_VERSION}"
+          git commit -m "release(manifest): register CDN artifacts v${RUBIDIUM_VERSION} [skip ci]"
           git push origin "HEAD:${BRANCH}"

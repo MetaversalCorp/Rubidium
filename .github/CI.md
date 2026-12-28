@@ -9,14 +9,18 @@ no Sneeze deps are built here.
 Single file: **`build.yml`**. One job per platform + `find-sneeze` upfront.
 
 **Triggers:** push to `main` that changes **`VERSION`** runs **Build** (release
-cut) with macOS **sign + notarize + Deploy**. Manifest-only commits from Deploy /
-`commit-manifest.cmd` do not retrigger Build. Manual **Build** (`workflow_dispatch`)
-has **Deploy** and **Notarize** checkboxes (both unchecked by default); check
-them for production manual runs.
+cut) with macOS **sign + notarize + Deploy**. Deploy commits `pkg/manifest.json`
+and **`pkg/jenkins-build`**. Jenkins watches that flag file and builds Windows
+after GitHub finishes. Manifest-only commits from Deploy / `commit-manifest.cmd`
+do not retrigger Build. Manual **Build** (`workflow_dispatch`) has **Deploy**
+and **Notarize** checkboxes (both unchecked by default); check them for
+production manual runs.
 
 **Jenkins (Prod-Rubidium):** **Poll SCM** + Git **Additional Behaviours** ->
 **Polling ignores commits in certain paths** -> **Included Regions**:
-`VERSION` (leave **Excluded Regions** empty). Manifest-only pushes are ignored.
+`pkg/jenkins-build` (leave **Excluded Regions** empty). Do not watch `VERSION`
+or `pkg/manifest.json`. A VERSION bump starts GitHub. After Deploy succeeds it
+writes `pkg/jenkins-build`, and that commit starts Windows.
 
 ## Flow
 
@@ -310,4 +314,4 @@ Notes:
 
 ### Jenkins vs GHA
 
-Windows **Jenkins** consumes sibling `../Sneeze` after the combined bat has already built Sneeze.lib, and copies DLLs into `bin/`. `ci-windows.ps1` does not git-sync Sneeze. Linux/macOS **GHA** consumes Sneeze dep artifacts; if Halogen/ANARI paths drift, re-run Sneeze **Build** on `main` and Rubidium with a fresh `sneeze_run_id` if needed.
+Windows **Jenkins** consumes sibling `../Sneeze` after the combined bat has already built Sneeze.lib, and copies DLLs into `bin/`. `ci-windows.ps1` does not git-sync Sneeze. Jenkins starts when Deploy writes `pkg/jenkins-build`. Linux/macOS **GHA** consumes Sneeze dep artifacts; if Halogen/ANARI paths drift, re-run Sneeze **Build** on `main` and Rubidium with a fresh `sneeze_run_id` if needed.

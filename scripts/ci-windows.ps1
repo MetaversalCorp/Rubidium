@@ -4,7 +4,7 @@
 #
 # Designed for a Jenkins freestyle job with the GitHub plugin.
 # Poll SCM + Git Additional Behaviours -> "Polling ignores commits in certain
-# paths" -> Included Regions: VERSION (manifest-only pushes do not rebuild).
+# paths" -> Included Regions: pkg/jenkins-build (VERSION starts GitHub, not Jenkins).
 # Or disable Poll SCM / GitHub hook and use Build now only.
 #
 #   Build step: "Execute Windows PowerShell Command"

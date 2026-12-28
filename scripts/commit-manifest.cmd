@@ -27,6 +27,7 @@ rem          Credentials: <your stored github-pat secret-text credential>
 rem   2. Add a Windows batch build step AFTER the PowerShell ci-windows.ps1 step:
 rem        call scripts\commit-manifest.cmd
 rem      GitHub Build starts on VERSION, not on this manifest commit.
+rem      Jenkins starts when Deploy writes pkg/jenkins-build.
 rem      Do NOT pass a hardcoded version (e.g. 0.0.1) -- the commit message would
 rem      disagree with pkg/manifest.json after every VERSION bump. With no args,
 rem      version is read from the repo root VERSION file; platform defaults to
