@@ -115,6 +115,9 @@ APP::APP (std::string sHomePath, ILOGGER* pILogger) :
    m_jSettings = jDefaults;
    if (jParsed.is_object ())
       m_jSettings.merge_patch (jParsed);
+
+   // Older versions kept the home page under "home", which nothing reads now.
+   m_jSettings.erase ("home");
 }
 
 APP::~APP () 
@@ -157,7 +160,7 @@ void APP::SaveSettings () const
 }
 
 // Maximum number of address-bar history entries retained in settings.json.
-static const size_t kURL_HISTORY_MAX = 100;
+static const size_t kURL_HISTORY_MAX = 250;
 
 std::vector<std::string> APP::UrlHistory () const
 {

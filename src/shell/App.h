@@ -64,7 +64,7 @@ namespace RUBIDIUM
       void SaveSettings () const;
 
       // === URL history (persisted under "url_history" in settings.json,
-      //     unique, most-recent first, capped at 100). Shared by every chrome's
+      //     unique, most-recent first, capped at 250). Shared by every chrome's
       //     address-bar dropdown. UrlHistory_Match returns the entries whose
       //     text contains sQuery (case-insensitive); an empty query returns
       //     the full list.
