@@ -1,6 +1,6 @@
 // Copyright 2026 Metaversal Corporation. All rights reserved.
 //
-// Windows APPFRAME — native Win32 shell with custom dark-mode chrome.
+// Windows APPFRAME - native Win32 shell with custom dark-mode chrome.
 // Does NOT use SDL for the top-level window (only the Canvas child
 // surface does). Keeps the implementation isolated to Windows so
 // every other platform's APPFRAME_NATIVE inherits from APPFRAME_SDL instead.
@@ -21,7 +21,7 @@ namespace RUBIDIUM
       bool Init (HWND hwndParent, int nX, int nY, int nWidth, int nHeight, SNEEZE::CONTEXT::eSESSION eSession);
 
       void NotifyChildReady (HWND hwndParent, bool bRaiseToTop = false);
-      void Resize (HWND hwndParent, bool bFinal);
+      void Resize (HWND hwndParent);
       void ProcessInput ();
       void Show (bool bShow);
 

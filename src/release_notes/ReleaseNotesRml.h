@@ -1,7 +1,8 @@
 // Copyright 2026 Metaversal Corporation. All rights reserved.
 //
-// RELEASE_NOTES_RML — a modeless "Release Notes" popup shown once after the client
-// updates to a new version. Owns an RMLUI_SDL window via composition (same
+// RELEASE_NOTES_RML - a modal "Release Notes" popup shown once after the client
+// updates to a new version, and from the menu's Release Notes. While it is open
+// its owner window takes no input. Owns an RMLUI_SDL window via composition (same
 // pattern as SETTINGS_RML / INSPECTOR_RML) so it registers with the central SDL
 // event loop and inherits DPI/font handling. The release notes are supplied as
 // Markdown (downloaded from the release manifest by RubidiumSetup) and converted

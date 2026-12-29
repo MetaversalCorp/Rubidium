@@ -784,8 +784,7 @@ APPSDL* APPSDL::GetInstance ()
 
 APPSDL::APPSDL () :
    APP (GetAppDataDir (), new ILOGGER_NATIVE (true)),
-   m_pImpl (new Impl (this)),
-   m_pILogger (nullptr)
+   m_pImpl (new Impl (this))
 {
 }
 
@@ -795,8 +794,6 @@ APPSDL::~APPSDL ()
    m_pImpl = nullptr;
 
    DestroyLogger ();
-   delete m_pILogger;
-   m_pILogger = nullptr;
 }
 
 int APPSDL::Run ()

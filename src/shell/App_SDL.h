@@ -31,8 +31,6 @@ namespace RUBIDIUM
 
       APPSDL (const APPSDL&)            = delete;
       void operator= (const APPSDL&)     = delete;
-
-      ILOGGER* m_pILogger;
    };
 }
 

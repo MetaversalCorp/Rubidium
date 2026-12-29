@@ -1562,12 +1562,11 @@ public:
          MoveWindow (m_hwndSetting, rcBtn.left, rcBtn.top, rcBtn.right - rcBtn.left, rcBtn.bottom - rcBtn.top, TRUE);
       }
 
-      // Ideally, we'd notify every tab that the size changed, and the tab itself would figure out 
-      // what was best for it based on the bFinal status. But since the tab currently has no knowledge 
-      // of its active status, it can't make that decision on its own. Therefore, we'll only send a 
-      // resize notification to the active tab. We absolutely should be telling the tab when it's active.
+      // Only the active tab is drawn, so only it follows the window while it sizes;
+      // onExitSizeMove resizes every tab, and NotifyChildReady sizes a tab again
+      // when it becomes active.
       if (m_nTabIx_Active >= 0)
-         m_pAppFrameTab[m_nTabIx_Active]->Resize (m_hWnd, false);
+         m_pAppFrameTab[m_nTabIx_Active]->Resize (m_hWnd);
 
       return lResult;
    }
@@ -1577,7 +1576,7 @@ public:
       LRESULT lResult = 0;
 
       for (int n = 0; n < m_nTabCount; n++)
-         m_pAppFrameTab[n]->Resize (m_hWnd, true);
+         m_pAppFrameTab[n]->Resize (m_hWnd);
 
       return lResult;
    }

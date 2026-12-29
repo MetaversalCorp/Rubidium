@@ -312,7 +312,7 @@ void APPFRAMETAB_NATIVE::NotifyChildReady (HWND hwndParent, bool bRaiseToTop)
    }
 }
 
-void APPFRAMETAB_NATIVE::Resize (HWND hwndParent, bool bFinal)
+void APPFRAMETAB_NATIVE::Resize (HWND hwndParent)
 {
    HWND hSdlChild = (HWND)m_pCanvas->NativeWindowHandle ();
    if (hSdlChild)

@@ -146,9 +146,8 @@ namespace RUBIDIUM
 
    protected:
       // The LOGGER depends on the ILOGGER backend, so it must be torn down
-      // first. DestroyLogger() deletes m_pLogger (idempotent); the derived
-      // class calls it from its own destructor -- which runs before ~APP --
-      // and only then deletes m_pILogger (the backend it created and owns).
+      // first. DestroyLogger() deletes m_pLogger, then m_pILogger (the backend
+      // APP was given), and is idempotent; ~APP calls it after saving settings.
       void DestroyLogger ();
 
       std::string          m_sHomePath;
