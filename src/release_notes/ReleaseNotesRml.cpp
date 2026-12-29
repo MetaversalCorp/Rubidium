@@ -434,7 +434,7 @@ div#btn-close:hover
    // Window-modal behaviour: while the popup is visible the owning application
    // window is disabled so its chrome cannot be interacted with; closing the
    // popup ("Got it" or the window's close button) re-enables and refocuses it.
-   // Mirrors SETTINGS_RML -- modality itself is platform-specific.
+   // Modality itself is platform-specific.
    static void OnVisibilityChanged (bool bVisible, void* pUserData)
    {
       Impl* pThis = static_cast<Impl*> (pUserData);
@@ -740,8 +740,8 @@ void RELEASE_NOTES_RML::SetOwner (void* hOwner)
    // Just record the owner. On Windows it is an HWND disabled via EnableWindow in
    // OnVisibilityChanged. On SDL platforms (Linux / macOS) we deliberately do NOT
    // call SetModalParent: SDL_SetWindowParent + SDL_WINDOW_MODAL prevents the
-   // popup from mapping on X11 (same failure the Settings window hit). Modality is
-   // instead enforced in-app -- APPFRAME_SDL::ProcessInput blocks chrome + canvas
-   // input while IsReleaseNotesOpen () is true. This mirrors SETTINGS_RML::SetOwner.
+   // popup from mapping on X11. Modality is instead enforced in-app --
+   // APPFRAME_SDL::ProcessInput blocks chrome + canvas input while
+   // IsReleaseNotesOpen () is true.
    m_pImpl->m_pOwner = hOwner;
 }

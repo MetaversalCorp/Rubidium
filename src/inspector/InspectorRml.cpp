@@ -13,7 +13,7 @@
 #include "inspector/memory/Memory.h"
 #include "inspector/storage/Storage.h"
 #include "inspector/security/Security.h"
-#include "inspector/diagnostic/Diagnostic.h"
+#include "inspector/compositor/Compositor.h"
 
 using namespace RUBIDIUM;
 
@@ -126,7 +126,7 @@ public:
       kTAB_MEMORY      = 5,
       kTAB_STORAGE     = 6,
       kTAB_SECURITY    = 7,
-      kTAB_DIAGNOSTIC  = 8,
+      kTAB_COMPOSITOR  = 8,
       kTAB_COUNT       = 9
    };
 
@@ -153,7 +153,7 @@ public:
       IW_MEMORY::Create,
       IW_STORAGE::Create,
       IW_SECURITY::Create,
-      IW_DIAGNOSTIC::Create,
+      IW_COMPOSITOR::Create,
    };
 
    static inline const char* s_sRmlStyle =
@@ -178,7 +178,7 @@ R"rml(
 <div class="tab"          id="tab-memory">Memory</div>
 <div class="tab"          id="tab-storage">Storage</div>
 <div class="tab"          id="tab-security">Security</div>
-<div class="tab"          id="tab-diagnostic">Diagnostic</div>
+<div class="tab"          id="tab-compositor">Compositor</div>
 </div>
 <div class="panel"        id="panel-elements"><div class="placeholder">Elements</div></div>
 <div class="panel"        id="panel-console"><div class="placeholder">Console</div></div>
@@ -188,7 +188,7 @@ R"rml(
 <div class="panel"        id="panel-memory"><div class="placeholder">Memory</div></div>
 <div class="panel"        id="panel-storage"></div>
 <div class="panel"        id="panel-security"></div>
-<div class="panel"        id="panel-diagnostic"></div>
+<div class="panel"        id="panel-compositor"></div>
 </body>
 </rml>
 )rml";
@@ -637,28 +637,12 @@ R"rml(
       return pResult;
    }
 
-   IW_DIAGNOSTIC_MOVEMENT* DiagnosticMovement ()
+   IW_COMPOSITOR* Compositor ()
    {
-      IW_DIAGNOSTIC_MOVEMENT* pResult = nullptr;
+      IW_COMPOSITOR* pResult = nullptr;
 
-      if (m_apTab[kTAB_DIAGNOSTIC] && m_apTab[kTAB_DIAGNOSTIC]->Panel ())
-      {
-         auto* pDiagnostic = static_cast<IW_DIAGNOSTIC*> (m_apTab[kTAB_DIAGNOSTIC]->Panel ());
-         pResult = pDiagnostic->Movement ();
-      }
-
-      return pResult;
-   }
-
-   IW_DIAGNOSTIC_POSITION* DiagnosticPosition ()
-   {
-      IW_DIAGNOSTIC_POSITION* pResult = nullptr;
-
-      if (m_apTab[kTAB_DIAGNOSTIC] && m_apTab[kTAB_DIAGNOSTIC]->Panel ())
-      {
-         auto* pDiagnostic = static_cast<IW_DIAGNOSTIC*> (m_apTab[kTAB_DIAGNOSTIC]->Panel ());
-         pResult = pDiagnostic->Position ();
-      }
+      if (m_apTab[kTAB_COMPOSITOR])
+         pResult = static_cast<IW_COMPOSITOR*> (m_apTab[kTAB_COMPOSITOR]->Panel ());
 
       return pResult;
    }
@@ -679,7 +663,7 @@ R"rml(
    bool                                m_bElementsWasVisible;
    bool                                m_bPreviewNeedsLayout;
    int                                 m_nLastNetworkDetailTab;
-   std::chrono::steady_clock::time_point m_tpDiagnostic;
+   std::chrono::steady_clock::time_point m_tpCompositor;
    std::mutex                          m_mutex;
    std::vector<FILE_EVENT> m_aFileEvent;
    std::vector<std::shared_ptr<const SNEEZE::ENTRY>> m_aEntryCreated;
@@ -1148,22 +1132,20 @@ void INSPECTOR_RML::ApplyPending ()
 
    m_pImpl->m_bElementsWasVisible = bVisible;
 
-   if (m_pImpl->m_pContext  &&  bVisible  &&  m_pImpl->m_nActiveTab == Impl::kTAB_DIAGNOSTIC)
+   if (m_pImpl->m_pContext  &&  bVisible  &&  m_pImpl->m_nActiveTab == Impl::kTAB_COMPOSITOR)
    {
       auto tpNow = std::chrono::steady_clock::now ();
 
-      if (std::chrono::duration<double> (tpNow - m_pImpl->m_tpDiagnostic).count () >= 0.5)
+      if (std::chrono::duration<double> (tpNow - m_pImpl->m_tpCompositor).count () >= 0.2)
       {
-         m_pImpl->m_tpDiagnostic = tpNow;
+         m_pImpl->m_tpCompositor = tpNow;
 
-         SNEEZE::VIEWPORT*       pViewport = m_pImpl->m_pContext->Viewport ();
-         IW_DIAGNOSTIC_MOVEMENT* pMovement = m_pImpl->DiagnosticMovement ();
-         IW_DIAGNOSTIC_POSITION* pPosition = m_pImpl->DiagnosticPosition ();
+         SNEEZE::VIEWPORT* pViewport   = m_pImpl->m_pContext->Viewport ();
+         IW_COMPOSITOR*    pCompositor = m_pImpl->Compositor ();
 
-         if (pViewport  &&  pMovement  &&  pPosition)
+         if (pViewport  &&  pCompositor)
          {
-            pMovement->Update (pViewport->Movement ());
-            pPosition->Update (pViewport->Position ());
+            pCompositor->Update (pViewport);
             m_pImpl->m_Window.Render ();
          }
       }

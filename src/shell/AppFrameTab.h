@@ -6,7 +6,6 @@
 // every other platform's APPFRAME_NATIVE inherits from APPFRAME_SDL instead.
 
 #include "inspector/InspectorRml.h"
-#include "settings_ui/SettingsRml.h"
 
 #ifndef RUBIDIUM_SHELL_APPFRAMETAB_NATIVE_H
 #define RUBIDIUM_SHELL_APPFRAMETAB_NATIVE_H
@@ -30,10 +29,10 @@ namespace RUBIDIUM
       void ViewportDetach ();
 
       void ToggleInspector ();
-      void ShowSettings ();
 
       // Accessors
       const std::wstring& Title () const;
+      SNEEZE::VIEWPORT*   Viewport () const;
 
       // Modifiers
       void Title  (std::wstring& wsTitle);
@@ -48,7 +47,6 @@ namespace RUBIDIUM
       std::wstring               m_wsTitle;
       SNEEZE::ENGINE*            m_pSneeze;
       INSPECTOR_RML*             m_pInspectorRml;
-      SETTINGS_RML*              m_pSettingsRml;
       CANVAS*                    m_pCanvas;
       SNEEZE::CONTEXT*           m_pContext;
       SNEEZE::VIEWPORT*          m_pViewport;
@@ -59,7 +57,6 @@ namespace RUBIDIUM
       SNEEZE::CONTEXT::eSESSION  m_eSession;
       bool                       m_bActive;
       int                        m_nCanvasPosY;
-      HWND                       m_hwndOwner;
 
       bool CreateContext (bool bReset = false);
       void DestroyContext ();

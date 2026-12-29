@@ -4,6 +4,7 @@
 #include "Brand.h"
 #include "logger/ILogger.h"
 #include "inspector/InspectorRml.h"
+#include "settings_ui/SettingsRml.h"
 #include "shell/WinUtils.h"
 #include "AppFrameTab.h"
 
@@ -68,7 +69,7 @@ static constexpr COLORREF rcTitlebarBtnClose_On             = RGB (255, 255, 255
 **                                                      Class: APPFRAME_NATIVE::Impl                                          **
 ***************************************************************************************************************************** */
 
-class APPFRAME_NATIVE::Impl
+class APPFRAME_NATIVE::Impl : public ISETTINGS_HOST
 {
 public:
    enum eHOVERBTN
@@ -129,6 +130,8 @@ public:
       m_bUrlPopupOpen (false),
       m_nUrlPopupHover (-1),
       m_bUrlPopupKeyed (false),
+      m_bUrlPopupTyped (false),
+      m_bUrlPopupMute (false),
       m_nUrlRowHeight (0),
       m_hFontEdit (NULL),
       m_hwndSetting (NULL),
@@ -141,6 +144,7 @@ public:
       m_hPopupMenu (NULL),
       m_hLogLevelMenu (NULL),
       m_hTabIcon (NULL),
+      m_pSettingsRml (nullptr),
       m_eSession (SNEEZE::CONTEXT::kSESSION_PERSISTENT)
    {
       COLORREF acrGDIPen[kGDIPEN_COUNT] =
@@ -178,6 +182,8 @@ public:
 
    ~Impl ()
    {
+      Settings_Close ();
+
       if (m_hwndSetting)
       {
          RemoveWindowSubclass (m_hwndSetting, BtnEllipsisSubclassProc, 0);
@@ -322,6 +328,9 @@ public:
    {
       if (m_nTabIx_Active >= 0 && m_nTabCount > 0)
          m_pAppFrameTab[m_nTabIx_Active]->ProcessInput ();
+
+      if (m_pSettingsRml)
+         m_pSettingsRml->Tick ();
    }
 
    bool IsWindowMax (HWND hWnd)
@@ -876,10 +885,48 @@ public:
          m_pAppFrameTab[m_nTabIx_Active]->ToggleInspector ();
    }
 
+   // One Settings window per browser window, showing its tab in front. It
+   // closes with this window (WM_CLOSE).
    void ShowSettings ()
    {
+      if (!m_pSettingsRml)
+      {
+         m_pSettingsRml = new SETTINGS_RML ();
+
+         if (m_pSettingsRml->Initialize ())
+         {
+            m_pSettingsRml->Host (this);
+            m_pSettingsRml->SetOwner ((void*) m_hWnd);
+         }
+         else
+         {
+            m_pLogger->Log (LOGGER::kLOGLEVEL_Warning, "Frame", "Settings window failed to initialize");
+            delete m_pSettingsRml;
+            m_pSettingsRml = nullptr;
+         }
+      }
+
+      if (m_pSettingsRml)
+         m_pSettingsRml->Show ();
+   }
+
+   void Settings_Close ()
+   {
+      if (m_pSettingsRml)
+      {
+         delete m_pSettingsRml;
+         m_pSettingsRml = nullptr;
+      }
+   }
+
+   SNEEZE::VIEWPORT* Settings_Viewport () override
+   {
+      SNEEZE::VIEWPORT* pResult = nullptr;
+
       if (m_nTabIx_Active >= 0 && m_nTabIx_Active < m_nTabCount)
-         m_pAppFrameTab[m_nTabIx_Active]->ShowSettings ();
+         pResult = m_pAppFrameTab[m_nTabIx_Active]->Viewport ();
+
+      return pResult;
    }
 
    void ShowReleaseNotes ()
@@ -1603,7 +1650,9 @@ public:
       if (m_bUrlPopupOpen  &&  m_bUrlPopupKeyed  &&  m_nUrlPopupHover >= 0  &&  m_nUrlPopupHover < static_cast<int>(m_asUrlPopup.size ()))
       {
          sUrl = m_asUrlPopup[m_nUrlPopupHover];
+         m_bUrlPopupMute = true;
          SetWindowTextA (m_hEdit, sUrl.c_str ());
+         m_bUrlPopupMute = false;
       }
       else
       {
@@ -1630,9 +1679,19 @@ public:
       return nRows;
    }
 
-   void ShowUrlPopup ()
+   void ShowUrlPopup (bool bFilter)
    {
-      m_asUrlPopup = APPNATIVE::GetInstance ()->UrlHistory ();
+      if (bFilter)
+      {
+         std::string sQuery;
+
+         GetEditUrl (sQuery);
+         m_asUrlPopup = APPNATIVE::GetInstance ()->UrlHistory_Match (sQuery);
+      }
+      else
+      {
+         m_asUrlPopup = APPNATIVE::GetInstance ()->UrlHistory ();
+      }
 
       if (m_hUrlPopup  &&  !m_asUrlPopup.empty ()  &&  m_nUrlRowHeight > 0)
       {
@@ -1653,6 +1712,10 @@ public:
          SetWindowPos (m_hUrlPopup, HWND_TOPMOST, ptTopLeft.x, ptTopLeft.y + nGap, nWidth, nHeight,
             SWP_NOACTIVATE | SWP_SHOWWINDOW);
          InvalidateRect (m_hUrlPopup, NULL, TRUE);
+      }
+      else
+      {
+         HideUrlPopup ();
       }
    }
 
@@ -1675,7 +1738,9 @@ public:
       {
          std::string sUrl = m_asUrlPopup[nRow];
 
+         m_bUrlPopupMute = true;
          SetWindowTextA (m_hEdit, sUrl.c_str ());
+         m_bUrlPopupMute = false;
          HideUrlPopup ();
          Navigate (sUrl);
          SetFocus (m_hWnd);   // return keyboard focus to the frame so WASD navigation resumes (the Edit keeps focus otherwise and the canvas is WS_EX_NOACTIVATE)
@@ -1689,7 +1754,7 @@ public:
       {
          if (nDirection > 0)
          {
-            ShowUrlPopup ();
+            ShowUrlPopup (m_bUrlPopupTyped);
 
             if (m_bUrlPopupOpen  &&  UrlPopupVisibleRows () > 0)
             {
@@ -1904,7 +1969,7 @@ public:
          // avoid a double-open. Falls through to DefSubclassProc so the caret
          // still positions normally.
          if (GetFocus () == hWnd  &&  !pImpl->m_bUrlPopupOpen)
-            pImpl->ShowUrlPopup ();
+            pImpl->ShowUrlPopup (false);
       }
       else if (message == WM_CHAR)
       {
@@ -1959,6 +2024,8 @@ public:
    bool                          m_bUrlPopupOpen;
    int                           m_nUrlPopupHover; // highlighted history row (-1 = none)
    bool                          m_bUrlPopupKeyed; // highlight was chosen with the arrow keys and nothing typed since
+   bool                          m_bUrlPopupTyped; // true after the user edits the bar; filter the dropdown from then on
+   bool                          m_bUrlPopupMute;  // true while the bar text is set programmatically
    int                           m_nUrlRowHeight;  // pixel height of one history row
    std::vector<std::string>      m_asUrlPopup;     // history snapshot shown while open
    HFONT                         m_hFontEdit;
@@ -1977,6 +2044,8 @@ public:
    eHOVERTAB                     m_eHoverTab;
    int                           m_nTabIx_Hover;
    int                           m_nTabIx_Active;
+
+   SETTINGS_RML*                 m_pSettingsRml;
 
    SNEEZE::CONTEXT::eSESSION     m_eSession;
 };
@@ -2063,6 +2132,7 @@ LRESULT CALLBACK APPFRAME_NATIVE::WndProc (HWND hWnd, UINT message, WPARAM wPara
          break;
 
       case WM_CLOSE:
+         pImpl->Settings_Close ();
          DestroyWindow (hWnd);
          bDefWndProc = false;
          break;
@@ -2107,11 +2177,25 @@ LRESULT CALLBACK APPFRAME_NATIVE::WndProc (HWND hWnd, UINT message, WPARAM wPara
 
             case IDC_URL_EDIT:
                if (nNotifyCode == EN_SETFOCUS)
-                  pImpl->ShowUrlPopup ();
+               {
+                  pImpl->m_bUrlPopupTyped = false;
+                  pImpl->ShowUrlPopup (false);
+               }
                else if (nNotifyCode == EN_KILLFOCUS)
+               {
+                  pImpl->m_bUrlPopupTyped = false;
                   pImpl->HideUrlPopup ();
+               }
                else if (nNotifyCode == EN_CHANGE)
+               {
                   pImpl->m_bUrlPopupKeyed = false;
+
+                  if (!pImpl->m_bUrlPopupMute  &&  GetFocus () == pImpl->m_hEdit)
+                  {
+                     pImpl->m_bUrlPopupTyped = true;
+                     pImpl->ShowUrlPopup (true);
+                  }
+               }
                break;
 
             case IDM_WINDOW_PERSISTENT:

@@ -173,6 +173,8 @@ div.card-value
    color: #202124;
    flex-grow: 1;
    white-space: nowrap;
+   overflow: hidden;
+   text-overflow: ellipsis;
 }
 
 input.home-input
@@ -189,6 +191,12 @@ input.home-input
 .hidden
 {
    display: none;
+}
+
+/* Keeps its place, so the UTC time beside it stays centred. */
+.no-room
+{
+   visibility: hidden;
 }
 
 div.card-divider
@@ -216,6 +224,11 @@ div.card-action:hover
 {
    background: #F6FAFE;
    border-color: #C6D7F5;
+}
+
+div.card-cancel
+{
+   margin-right: 8dp;
 }
 
 div.about-card
@@ -300,37 +313,31 @@ span.speed-end
    flex-shrink: 0;
 }
 
-/* Fixed-width label column + left end-label so every slider track starts at  */
-/* the same x regardless of the text in front of it.                          */
-div.slider-label
-{
-   font-size: 13dp;
-   color: #5f6368;
-   width: 80dp;
-   flex-shrink: 0;
-   white-space: nowrap;
-}
-
+/* Fixed-width readout column (div.slider-value) + left end-label so every    */
+/* slider track starts at the same x regardless of the text in front of it.   */
 span.slider-end-left
 {
    font-size: 12dp;
    color: #5f6368;
-   width: 32dp;
+   width: 44dp;
    text-align: right;
    flex-shrink: 0;
 }
 
+/* A track is 320dp wide while the card has room and narrows with the window  */
+/* when it does not; its ticks follow it.                                     */
 div.speed-slider-wrap
 {
    display: flex;
    flex-direction: column;
+   flex: 0 1 320dp;
    margin: 0 16dp;
 }
 
 input.speed-slider
 {
    display: block;
-   width: 320dp;
+   width: 100%;
    height: 20dp;
 }
 
@@ -371,7 +378,7 @@ div.speed-ticks
    flex-direction: row;
    justify-content: space-between;
    box-sizing: border-box;
-   width: 320dp;
+   width: 100%;
    padding: 0 8dp;   /* half the 16dp thumb -- aligns end ticks with the thumb center travel */
    margin-top: 4dp;
 }
@@ -394,6 +401,8 @@ div.slider-value
    white-space: nowrap;
 }
 
+/* A section title is inline, so its vertical padding takes no space; in this */
+/* row it is a flex item, whose padding would, so the row has none.           */
 div.section-row
 {
    display: flex;
@@ -403,13 +412,27 @@ div.section-row
    max-width: 1040dp;
 }
 
+div.section-row div.section-title
+{
+   padding-top: 0;
+   padding-bottom: 0;
+}
+
 div.section-note
 {
    font-size: 13dp;
    color: #5f6368;
-   padding-top: 16dp;
-   padding-bottom: 8dp;
    white-space: nowrap;
+}
+
+div.section-side
+{
+   flex: 1 1 0dp;
+}
+
+div.section-end
+{
+   text-align: right;
 }
 
 div.defaults-row
@@ -417,6 +440,7 @@ div.defaults-row
    display: flex;
    flex-direction: row;
    align-items: center;
+   max-width: 1040dp;
 }
 
 div.defaults-note
@@ -424,6 +448,7 @@ div.defaults-note
    font-size: 13dp;
    color: #5f6368;
    padding-left: 16dp;
+   flex-grow: 1;
    white-space: nowrap;
 }
 </style>
@@ -449,21 +474,37 @@ div.defaults-note
                <input type="text" id="home-input" class="home-input hidden" value=""/>
             </div>
             <div class="card-divider"></div>
+            <div class="card-action card-cancel hidden" id="btn-cancel">Cancel</div>
             <div class="card-action" id="btn-change">Change</div>
          </div>
       </div>
       <div class="panel" id="panel-movement">
-         <div class="section-title">Movement</div>
+         <div class="section-title">Zoom</div>
          <div class="card">
             <div class="card-info">
-               <div class="slider-label">Speed:</div>
+               <div class="slider-value" id="zoom-value"></div>
                <div class="speed-control">
-                  <span class="slider-end-left">Slow</span>
+                  <span class="slider-end-left">[{ZOOM-MIN}]</span>
                   <div class="speed-slider-wrap">
-                     <input type="range" id="speed-input" class="speed-slider" min="1" max="50" step="1" value="25"/>
+                     <input type="range" id="zoom-input" class="speed-slider" min="[{ZOOM-POS-MIN}]" max="[{ZOOM-POS-MAX}]" step="[{SCALE-POS-STEP}]" value="0"/>
                      <div class="speed-ticks"><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span></div>
                   </div>
-                  <span class="speed-end">Fast</span>
+                  <span class="speed-end">[{ZOOM-MAX}]</span>
+               </div>
+            </div>
+         </div>
+         <div class="block-gap"></div>
+         <div class="section-title">Speed</div>
+         <div class="card">
+            <div class="card-info">
+               <div class="slider-value" id="speed-value"></div>
+               <div class="speed-control">
+                  <span class="slider-end-left">[{SPEED-MIN}]</span>
+                  <div class="speed-slider-wrap">
+                     <input type="range" id="speed-input" class="speed-slider" min="[{SPEED-POS-MIN}]" max="[{SPEED-POS-MAX}]" step="[{SCALE-POS-STEP}]" value="0"/>
+                     <div class="speed-ticks"><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span></div>
+                  </div>
+                  <span class="speed-end">[{SPEED-MAX}]</span>
                </div>
             </div>
          </div>
@@ -498,9 +539,10 @@ div.defaults-note
             </div>
          </div>
          <div class="block-gap"></div>
-         <div class="section-row">
-            <div class="section-title">Time Scale</div>
+         <div class="section-row" id="time-row">
+            <div class="section-title section-side" id="time-title">Time Scale</div>
             <div class="section-note" id="time-value"></div>
+            <div class="section-note section-side section-end" id="mtc-value"></div>
          </div>
          <div class="card">
             <div class="card-info">
@@ -534,6 +576,7 @@ div.defaults-note
          <div class="defaults-row">
             <div class="card-action" id="btn-defaults">Save as my defaults</div>
             <div class="defaults-note" id="defaults-note"></div>
+            <div class="card-action" id="btn-reset">Reset my defaults</div>
          </div>
       </div>
       <div class="panel" id="panel-about">
@@ -566,6 +609,10 @@ div.defaults-note
    static constexpr float       s_afTimeScale[TIMESCALE_NOTCH_MAX]   = { 1.0f, 60.0f, 3600.0f, 86400.0f, 604800.0f, 2592000.0f, 31536000.0f, };
    static constexpr const char* s_apszTimeScale[TIMESCALE_NOTCH_MAX] = { "sec", "min", "hr", "day", "wk", "mo", "yr", };
 
+   // The zoom and speed sliders step in hundredths of a decade (see
+   // Scale_Position).
+   static constexpr float       SCALE_POSITION_STEP = 0.01f;
+
    Impl () :
       m_pNavStartup   (nullptr),
       m_pNavMovement  (nullptr),
@@ -576,37 +623,50 @@ div.defaults-note
       m_pHomeValue    (nullptr),
       m_pHomeInput    (nullptr),
       m_pBtnChange    (nullptr),
+      m_pBtnCancel    (nullptr),
       m_pSpeedInput   (nullptr),
+      m_pSpeedValue   (nullptr),
       m_pAmbientInput (nullptr),
       m_pAmbientValue (nullptr),
+      m_pZoomInput    (nullptr),
+      m_pZoomValue    (nullptr),
       m_pSpreadInput  (nullptr),
       m_pSpreadValue  (nullptr),
       m_pTimeScaleInput (nullptr),
       m_pTimeScaleValue (nullptr),
+      m_pTimeRow      (nullptr),
+      m_pTimeTitle    (nullptr),
       m_pTimeValue    (nullptr),
+      m_pMtcValue     (nullptr),
       m_pTrailInput   (nullptr),
       m_pTrailValue   (nullptr),
       m_pBtnDefaults  (nullptr),
+      m_pBtnReset     (nullptr),
       m_pDefaultsNote (nullptr),
       m_bEditing      (false),
       m_bRefresh      (false),
       m_pOwner        (nullptr),
-      m_pViewport     (nullptr)
+      m_pHost         (nullptr),
+      m_pViewport_Shown (nullptr),
+      m_fSpeed        (0.0f),
+      m_fAmbient      (0.0f),
+      m_fZoom         (0.0f),
+      m_fSpread       (0.0f),
+      m_fTimeScale    (0.0f),
+      m_fTrailLength  (0.0f)
    {
    }
 
-   // Window-modal behaviour: while the Settings window is visible the owning
-   // application window is disabled so its chrome cannot be interacted with;
-   // closing Settings (menu toggle or the window's close button) re-enables and
-   // refocuses it. The owner is a native window handle supplied by the platform
-   // shell -- modality itself is platform-specific.
+   // Settings is modeless: the browser window stays usable while it is open.
+   // Closing it (the window's close button) brings the browser window back to
+   // the front. The owner is a native window handle supplied by the platform
+   // shell.
    static void OnVisibilityChanged (bool bVisible, void* pUserData)
    {
       Impl* pThis = static_cast<Impl*> (pUserData);
 
-      // The '+'/'-' keys may have moved the stored speed position, and the tab's
-      // viewport values may have changed (a fabric load re-seeds them), while
-      // Settings was closed; re-sync the sliders each time the window is shown.
+      // Refresh keeps the sliders current only while the window is shown, so
+      // re-sync them each time it is shown.
       if (bVisible)
       {
          pThis->RefreshSpeedSlider ();
@@ -617,20 +677,9 @@ div.defaults-note
 #ifdef RUBIDIUM_PLATFORM_WINDOWS
       HWND hOwner = static_cast<HWND> (pThis->m_pOwner);
 
-      if (hOwner)
-      {
-         EnableWindow (hOwner, !bVisible);
-
-         if (!bVisible)
-            SetForegroundWindow (hOwner);
-      }
+      if (hOwner  &&  !bVisible)
+         SetForegroundWindow (hOwner);
 #else
-      // SDL platforms (Linux / macOS) rely on the in-app chrome modal guard
-      // (CHROME_RML::SetModalBlocked, driven from APPFRAME_SDL::ProcessInput via
-      // IsSettingsOpen) rather than windowing-system modality. SDL_SetWindowModal
-      // is a no-op on Wayland and, on macOS, hiding a window mid modal-session
-      // spawned a phantom un-closeable window. Just bring the owner back to the
-      // front when Settings closes.
       if (!bVisible)
       {
          SDL_Window* pOwner = static_cast<SDL_Window*> (pThis->m_pOwner);
@@ -641,6 +690,12 @@ div.defaults-note
 #endif
    }
 
+   // The viewport the sliders show and adjust: the host's tab in front.
+   SNEEZE::VIEWPORT* Viewport () const
+   {
+      return m_pHost ? m_pHost->Settings_Viewport () : nullptr;
+   }
+
    ~Impl ()
    {
       if (m_Window.Document ())
@@ -649,13 +704,16 @@ div.defaults-note
          if (m_pNavMovement) m_pNavMovement->RemoveEventListener (Rml::EventId::Click,   this);
          if (m_pNavAbout)    m_pNavAbout   ->RemoveEventListener (Rml::EventId::Click,   this);
          if (m_pBtnChange)   m_pBtnChange  ->RemoveEventListener (Rml::EventId::Click,   this);
+         if (m_pBtnCancel)   m_pBtnCancel  ->RemoveEventListener (Rml::EventId::Click,   this);
          if (m_pHomeInput)   m_pHomeInput  ->RemoveEventListener (Rml::EventId::Keydown, this);
          if (m_pSpeedInput)  m_pSpeedInput ->RemoveEventListener (Rml::EventId::Change,  this);
          if (m_pAmbientInput)m_pAmbientInput->RemoveEventListener (Rml::EventId::Change,  this);
+         if (m_pZoomInput)   m_pZoomInput  ->RemoveEventListener (Rml::EventId::Change,  this);
          if (m_pSpreadInput) m_pSpreadInput ->RemoveEventListener (Rml::EventId::Change,  this);
          if (m_pTimeScaleInput) m_pTimeScaleInput->RemoveEventListener (Rml::EventId::Change, this);
          if (m_pTrailInput)  m_pTrailInput ->RemoveEventListener (Rml::EventId::Change,  this);
          if (m_pBtnDefaults) m_pBtnDefaults->RemoveEventListener (Rml::EventId::Click,   this);
+         if (m_pBtnReset)    m_pBtnReset   ->RemoveEventListener (Rml::EventId::Click,   this);
       }
    }
 
@@ -671,7 +729,7 @@ div.defaults-note
 
    std::string HomeUrl () const
    {
-      return APPNATIVE::GetInstance ()->SettingToJSON ().value ("home", std::string (PRODUCT_HOME_URL));
+      return APPNATIVE::GetInstance ()->SettingToJSON ().value ("homepage", std::string (PRODUCT_HOME_URL));
    }
 
    static std::string LogoPath ()
@@ -732,6 +790,15 @@ div.defaults-note
 
          Replace_All (sRmlDocument, "[{AMBIENT-MIN}]",   FormatValue (SNEEZE::VIEWPORT::AMBIENT_MIN));
          Replace_All (sRmlDocument, "[{AMBIENT-MAX}]",   FormatValue (SNEEZE::VIEWPORT::AMBIENT_MAX));
+         Replace_All (sRmlDocument, "[{ZOOM-MIN}]",       FormatScale (SNEEZE::VIEWPORT::ZOOM_MIN));
+         Replace_All (sRmlDocument, "[{ZOOM-MAX}]",       FormatScale (SNEEZE::VIEWPORT::ZOOM_MAX));
+         Replace_All (sRmlDocument, "[{ZOOM-POS-MIN}]",   FormatValue (Scale_Position (SNEEZE::VIEWPORT::ZOOM_MIN)));
+         Replace_All (sRmlDocument, "[{ZOOM-POS-MAX}]",   FormatValue (Scale_Position (SNEEZE::VIEWPORT::ZOOM_MAX)));
+         Replace_All (sRmlDocument, "[{SPEED-MIN}]",      FormatScale (APP::kMovementScaleMin));
+         Replace_All (sRmlDocument, "[{SPEED-MAX}]",      FormatScale (APP::kMovementScaleMax));
+         Replace_All (sRmlDocument, "[{SPEED-POS-MIN}]",  FormatValue (Scale_Position (APP::kMovementScaleMin)));
+         Replace_All (sRmlDocument, "[{SPEED-POS-MAX}]",  FormatValue (Scale_Position (APP::kMovementScaleMax)));
+         Replace_All (sRmlDocument, "[{SCALE-POS-STEP}]", FormatValue (SCALE_POSITION_STEP));
          Replace_All (sRmlDocument, "[{SPREAD-MIN}]",    FormatValue (SNEEZE::VIEWPORT::SPREAD_MIN));
          Replace_All (sRmlDocument, "[{SPREAD-MAX}]",    FormatValue (SNEEZE::VIEWPORT::SPREAD_MAX));
          Replace_All (sRmlDocument, "[{TIMESCALE-MIN}]", std::to_string (-TIMESCALE_NOTCH_MAX));
@@ -752,20 +819,28 @@ div.defaults-note
             m_pHomeValue     = pDoc->GetElementById ("home-value");
             m_pHomeInput     = pDoc->GetElementById ("home-input");
             m_pBtnChange     = pDoc->GetElementById ("btn-change");
+            m_pBtnCancel     = pDoc->GetElementById ("btn-cancel");
             m_pSpeedInput    = pDoc->GetElementById ("speed-input");
+            m_pSpeedValue    = pDoc->GetElementById ("speed-value");
             m_pAmbientInput  = pDoc->GetElementById ("ambient-input");
             m_pAmbientValue  = pDoc->GetElementById ("ambient-value");
+            m_pZoomInput     = pDoc->GetElementById ("zoom-input");
+            m_pZoomValue     = pDoc->GetElementById ("zoom-value");
             m_pSpreadInput   = pDoc->GetElementById ("spread-input");
             m_pSpreadValue   = pDoc->GetElementById ("spread-value");
             m_pTimeScaleInput = pDoc->GetElementById ("timescale-input");
             m_pTimeScaleValue = pDoc->GetElementById ("timescale-value");
+            m_pTimeRow       = pDoc->GetElementById ("time-row");
+            m_pTimeTitle     = pDoc->GetElementById ("time-title");
             m_pTimeValue     = pDoc->GetElementById ("time-value");
+            m_pMtcValue      = pDoc->GetElementById ("mtc-value");
             m_pTrailInput    = pDoc->GetElementById ("trail-input");
             m_pTrailValue    = pDoc->GetElementById ("trail-value");
             m_pBtnDefaults   = pDoc->GetElementById ("btn-defaults");
+            m_pBtnReset      = pDoc->GetElementById ("btn-reset");
             m_pDefaultsNote  = pDoc->GetElementById ("defaults-note");
 
-            if (m_pNavStartup && m_pNavMovement && m_pNavAbout && m_pHomeValue && m_pHomeInput && m_pBtnChange && m_pSpeedInput && m_pAmbientInput && m_pAmbientValue && m_pSpreadInput && m_pSpreadValue && m_pTimeScaleInput && m_pTimeScaleValue && m_pTimeValue && m_pTrailInput && m_pTrailValue && m_pBtnDefaults && m_pDefaultsNote)
+            if (m_pNavStartup && m_pNavMovement && m_pNavAbout && m_pHomeValue && m_pHomeInput && m_pBtnChange && m_pBtnCancel && m_pSpeedInput && m_pSpeedValue && m_pAmbientInput && m_pAmbientValue && m_pZoomInput && m_pZoomValue && m_pSpreadInput && m_pSpreadValue && m_pTimeScaleInput && m_pTimeScaleValue && m_pTimeRow && m_pTimeTitle && m_pTimeValue && m_pMtcValue && m_pTrailInput && m_pTrailValue && m_pBtnDefaults && m_pBtnReset && m_pDefaultsNote)
             {
                m_pHomeValue->SetInnerRML (UTILS::Escape (HomeUrl ()));
 
@@ -783,13 +858,18 @@ div.defaults-note
                m_pNavMovement->AddEventListener (Rml::EventId::Click,   this);
                m_pNavAbout   ->AddEventListener (Rml::EventId::Click,   this);
                m_pBtnChange  ->AddEventListener (Rml::EventId::Click,   this);
+               m_pBtnCancel  ->AddEventListener (Rml::EventId::Click,   this);
                m_pHomeInput  ->AddEventListener (Rml::EventId::Keydown, this);
                m_pSpeedInput ->AddEventListener (Rml::EventId::Change,  this);
                m_pAmbientInput->AddEventListener (Rml::EventId::Change,  this);
+               m_pZoomInput   ->AddEventListener (Rml::EventId::Change,  this);
                m_pSpreadInput ->AddEventListener (Rml::EventId::Change,  this);
                m_pTimeScaleInput->AddEventListener (Rml::EventId::Change, this);
                m_pTrailInput ->AddEventListener (Rml::EventId::Change,  this);
                m_pBtnDefaults->AddEventListener (Rml::EventId::Click,   this);
+               m_pBtnReset   ->AddEventListener (Rml::EventId::Click,   this);
+
+               m_Window.SetLayoutCallback (OnLayout, this);
 
                bResult = true;
             }
@@ -807,23 +887,25 @@ div.defaults-note
       m_pPanelStartup ->SetClass ("active", pNav == m_pNavStartup);
       m_pPanelMovement->SetClass ("active", pNav == m_pNavMovement);
       m_pPanelAbout   ->SetClass ("active", pNav == m_pNavAbout);
-
-      // The speed keys ('+'/'-') can change the stored position while Settings is
-      // open, so re-sync the sliders whenever the Movement panel is shown.
-      if (pNav == m_pNavMovement)
-      {
-         RefreshSpeedSlider ();
-         RefreshViewportSliders ();
-      }
    }
 
-   // Point the slider at the current stored movement-speed position.
+   // Point the speed slider and its readout at the stored movement speed, with
+   // m_bRefresh holding off the echo as in RefreshViewportSliders.
    void RefreshSpeedSlider ()
    {
       SNEEZE::ENGINE::UI_GUARD uiGuard;   // serialize process-global RmlUi access
 
-      if (m_pSpeedInput)
-         m_pSpeedInput->SetAttribute ("value", APPNATIVE::GetInstance ()->MovementSpeedPosition ());
+      if (m_pSpeedInput  &&  m_pSpeedValue)
+      {
+         float fScale = APPNATIVE::GetInstance ()->MovementScale ();
+
+         m_fSpeed   = fScale;
+         m_bRefresh = true;
+         m_pSpeedInput->SetAttribute ("value", Scale_Position (fScale));
+         m_bRefresh = false;
+
+         m_pSpeedValue->SetInnerRML (FormatScale (fScale));
+      }
    }
 
    static void Replace_All (std::string& sText, const std::string& sKey, const std::string& sValue)
@@ -834,7 +916,7 @@ div.defaults-note
          sText.replace (nPos, sKey.size (), sValue);
    }
 
-   // Format a slider value for its readout, trimming trailing zeros (e.g. 0.2).
+   // A slider attribute or end label, trailing zeros trimmed (e.g. 0.2).
    static std::string FormatValue (float fValue)
    {
       char acBuffer[32];
@@ -842,6 +924,41 @@ div.defaults-note
       std::snprintf (acBuffer, sizeof (acBuffer), "%g", static_cast<double> (fValue));
 
       return std::string (acBuffer);
+   }
+
+   // The zoom and speed sliders run on log10 of their multiplier, so a step is
+   // the same ratio anywhere along them.
+   static float Scale_Position (float fScale)
+   {
+      return static_cast<float> (std::log10 (static_cast<double> (fScale)));
+   }
+
+   static float Scale_Value (float fPosition)
+   {
+      return static_cast<float> (std::pow (10.0, static_cast<double> (fPosition)));
+   }
+
+   // A slider readout to two decimal places, trailing zeros dropped, e.g. 0.2,
+   // 0.33, 1.
+   static std::string FormatReadout (float fValue)
+   {
+      char acBuffer[32];
+
+      std::snprintf (acBuffer, sizeof (acBuffer), "%.2f", static_cast<double> (fValue));
+
+      std::string sResult (acBuffer);
+
+      sResult.erase (sResult.find_last_not_of ('0') + 1);
+      if (sResult.back () == '.')
+         sResult.pop_back ();
+
+      return sResult;
+   }
+
+   // A multiplier (zoom, movement speed) as its readout, e.g. 0.35x, 1.26x, 10x.
+   static std::string FormatScale (float fScale)
+   {
+      return FormatReadout (fScale) + "x";
    }
 
    // A count of time-scale units rounded to what the readout shows: hundredths
@@ -956,45 +1073,80 @@ div.defaults-note
       return sResult;
    }
 
-   // Point the ambient, spread, time-scale and orbit-trail sliders and their
-   // readouts at the tab's viewport. Setting a slider's value raises its Change
-   // event; m_bRefresh keeps that echo from writing the slider's stepped value
-   // back into the viewport (a fabric-authored value between steps stays exact).
+   // Point the ambient, zoom, spread, time-scale and orbit-trail sliders and
+   // their readouts at the tab's viewport. Setting a slider's value raises its
+   // Change event; m_bRefresh keeps that echo from writing the slider's stepped
+   // value back into the viewport (a fabric-authored value between steps stays
+   // exact).
    void RefreshViewportSliders ()
    {
       SNEEZE::ENGINE::UI_GUARD uiGuard;   // serialize process-global RmlUi access
 
-      if (m_pViewport  &&  m_pAmbientInput  &&  m_pSpreadInput  &&  m_pTimeScaleInput  &&  m_pTrailInput)
+      SNEEZE::VIEWPORT* pViewport = Viewport ();
+
+      m_pViewport_Shown = pViewport;
+
+      if (pViewport  &&  m_pAmbientInput  &&  m_pZoomInput  &&  m_pSpreadInput  &&  m_pTimeScaleInput  &&  m_pTrailInput)
       {
-         float fAmbient     = m_pViewport->Ambient ();
-         float fSpread      = m_pViewport->Spread ();
-         float fTimeScale   = m_pViewport->TimeScale ();
-         float fTrailLength = m_pViewport->TrailLength ();
+         float fAmbient     = pViewport->Ambient ();
+         float fZoom        = pViewport->Zoom ();
+         float fSpread      = pViewport->Spread ();
+         float fTimeScale   = pViewport->TimeScale ();
+         float fTrailLength = pViewport->TrailLength ();
+
+         m_fAmbient     = fAmbient;
+         m_fZoom        = fZoom;
+         m_fSpread      = fSpread;
+         m_fTimeScale   = fTimeScale;
+         m_fTrailLength = fTrailLength;
 
          m_bRefresh = true;
          m_pAmbientInput  ->SetAttribute ("value", fAmbient);
+         m_pZoomInput     ->SetAttribute ("value", Scale_Position (fZoom));
          m_pSpreadInput   ->SetAttribute ("value", fSpread);
          m_pTimeScaleInput->SetAttribute ("value", TimeScale_Position (fTimeScale));
          m_pTrailInput    ->SetAttribute ("value", fTrailLength);
          m_bRefresh = false;
 
-         m_pAmbientValue  ->SetInnerRML (FormatValue (fAmbient));
-         m_pSpreadValue   ->SetInnerRML (FormatValue (fSpread));
+         m_pAmbientValue  ->SetInnerRML (FormatReadout (fAmbient));
+         m_pZoomValue     ->SetInnerRML (FormatScale (fZoom));
+         m_pSpreadValue   ->SetInnerRML (FormatReadout (fSpread));
          m_pTimeScaleValue->SetInnerRML (FormatTimeScale (fTimeScale));
-         m_pTrailValue    ->SetInnerRML (FormatValue (fTrailLength));
+         m_pTrailValue    ->SetInnerRML (FormatReadout (fTrailLength));
       }
    }
 
-   // The tab's simulated time, right of the Time Scale title, e.g.
-   // "2027-01-01 00:00:00 UTC". Called every frame; the element is only
-   // rewritten when the shown second changes.
-   void RefreshTime ()
+   // True while the sliders show pViewport and its current values.
+   bool IsShown (SNEEZE::VIEWPORT* pViewport) const
    {
-      if (m_pTimeValue  &&  m_pViewport  &&  m_Window.IsVisible ())
-      {
-         std::string sTime = SNEEZE::VIEWPORT::Time_Format (m_pViewport->Time ());
+      bool bResult = (pViewport == m_pViewport_Shown);
 
-         if (sTime != m_sTime)
+      if (bResult  &&  pViewport)
+         bResult = (pViewport->Ambient () == m_fAmbient  &&  pViewport->Zoom () == m_fZoom  &&  pViewport->Spread () == m_fSpread  &&  pViewport->TimeScale () == m_fTimeScale  &&  pViewport->TrailLength () == m_fTrailLength);
+
+      return bResult;
+   }
+
+   // The tab's simulated time on the Time Scale title line: UTC in the middle,
+   // e.g. "2027-01-01 00:00:00 UTC", and MTC on the right, e.g. "25.5.1
+   // 00:78:80 MTC". The elements are only rewritten when a shown second
+   // changes; true if they were.
+   bool RefreshTime ()
+   {
+      bool              bResult   = false;
+      SNEEZE::VIEWPORT* pViewport = Viewport ();
+
+      if (m_pTimeValue  &&  m_pMtcValue  &&  pViewport)
+      {
+         int64_t                ttNow = pViewport->Time ();
+         std::string            sTime = SNEEZE::VIEWPORT::Time_Format (ttNow);
+         std::string            sMtc  = ECLIPS3::Text_From_Mt (ECLIPS3::Mt_From_Tt (ttNow));
+         std::string::size_type nDot  = sMtc.rfind ('.');
+
+         if (nDot != std::string::npos)
+            sMtc.erase (nDot);
+
+         if (sTime != m_sTime  ||  sMtc != m_sMtc)
          {
             SNEEZE::ENGINE::UI_GUARD uiGuard;   // serialize process-global RmlUi access
 
@@ -1007,8 +1159,44 @@ div.defaults-note
                sShown.replace (sShown.size () - 1, 1, " UTC");
 
             m_pTimeValue->SetInnerRML (sShown);
+            m_pMtcValue ->SetInnerRML (sMtc + " MTC");
             m_sTime = sTime;
+            m_sMtc  = sMtc;
+            bResult = true;
          }
+      }
+
+      return bResult;
+   }
+
+   // Called every frame. While the window is shown, re-sync the sliders when
+   // the tab in front, or a value they show, has changed since they were set
+   // (a tab switch, a fabric load, the zoom and speed keys), keep the
+   // simulated time current, and draw the window only when something shown
+   // changed.
+   void Refresh ()
+   {
+      if (m_Window.IsVisible ())
+      {
+         bool bChanged = false;
+
+         if (APPNATIVE::GetInstance ()->MovementScale () != m_fSpeed)
+         {
+            RefreshSpeedSlider ();
+            bChanged = true;
+         }
+
+         if (!IsShown (Viewport ()))
+         {
+            RefreshViewportSliders ();
+            bChanged = true;
+         }
+
+         if (RefreshTime ())
+            bChanged = true;
+
+         if (bChanged)
+            m_Window.Render ();
       }
    }
 
@@ -1020,25 +1208,29 @@ div.defaults-note
          m_pDefaultsNote->SetInnerRML (sNote);
    }
 
-   // Save the tab's ambient, spread, time scale and trail length as the user's
-   // defaults: written to settings.json and handed to the engine, which uses
-   // them for any fabric that does not author its own.
+   // Save the tab's ambient, zoom, spread, time scale and trail length as the
+   // user's defaults: written to settings.json and handed to the engine, which
+   // uses them for any fabric that does not author its own.
    void SaveDefaults ()
    {
-      if (m_pViewport)
+      SNEEZE::VIEWPORT* pViewport = Viewport ();
+
+      if (pViewport)
       {
-         SNEEZE::ENGINE*              pEngine = m_pViewport->Engine ();
+         SNEEZE::ENGINE*              pEngine = pViewport->Engine ();
          SNEEZE::ENGINE::USER_DEFAULT Default;
          SNEEZE::ENGINE::CONFIG       Config;
 
          Default.bAmbient     = true;
-         Default.fAmbient     = m_pViewport->Ambient ();
+         Default.fAmbient     = pViewport->Ambient ();
+         Default.bZoom        = true;
+         Default.fZoom        = pViewport->Zoom ();
          Default.bSpread      = true;
-         Default.fSpread      = m_pViewport->Spread ();
+         Default.fSpread      = pViewport->Spread ();
          Default.bTimeScale   = true;
-         Default.fTimeScale   = m_pViewport->TimeScale ();
+         Default.fTimeScale   = pViewport->TimeScale ();
          Default.bTrailLength = true;
-         Default.fTrailLength = m_pViewport->TrailLength ();
+         Default.fTrailLength = pViewport->TrailLength ();
 
          APPNATIVE::GetInstance ()->User_Default (Default);
 
@@ -1048,6 +1240,35 @@ div.defaults-note
 
          DefaultsNote ("Saved.");
       }
+   }
+
+   // Forget the user's saved defaults, put the tab's ambient, zoom, spread,
+   // time scale, trail length, scene lights and clock back to what its fabric
+   // gives, else the built-in defaults (the clock to now), and put the
+   // movement speed back to its default.
+   void ResetDefaults ()
+   {
+      SNEEZE::VIEWPORT* pViewport = Viewport ();
+
+      if (pViewport)
+      {
+         SNEEZE::ENGINE*        pEngine = pViewport->Engine ();
+         SNEEZE::ENGINE::CONFIG Config;
+
+         APPNATIVE::GetInstance ()->User_Default (SNEEZE::ENGINE::USER_DEFAULT ());
+
+         pEngine->GetConfig (Config);
+         Config.Default = SNEEZE::ENGINE::USER_DEFAULT ();
+         pEngine->SetConfig (Config);
+
+         pViewport->Context ()->Scene ()->Presentation_Reset ();
+      }
+
+      APPNATIVE::GetInstance ()->MovementScale (APP::kMovementScaleDefault);
+
+      RefreshSpeedSlider ();
+      RefreshViewportSliders ();
+      DefaultsNote ("Reset.");
    }
 
    void SaveHome ()
@@ -1061,56 +1282,125 @@ div.defaults-note
       {
          std::string sTrimmed = sNew.substr (nFirst, nLast - nFirst + 1);
 
-         APPNATIVE::GetInstance ()->SettingToJSON ()["home"] = sTrimmed;
+         APPNATIVE::GetInstance ()->SettingToJSON ()["homepage"] = sTrimmed;
          m_pHomeValue->SetInnerRML (UTILS::Escape (sTrimmed));
       }
 
+      EndHomeEdit ();
+   }
+
+   // Close the Home Page editor and show the stored address again: Cancel
+   // and Escape call it alone, SaveHome after storing the edit.
+   void EndHomeEdit ()
+   {
       m_pHomeValue->SetClass ("hidden", false);
       m_pHomeInput->SetClass ("hidden", true);
+      m_pBtnCancel->SetClass ("hidden", true);
       m_pBtnChange->SetInnerRML ("Change");
       m_bEditing = false;
    }
 
+   static bool OnLayout (void* pUserData)
+   {
+      return static_cast<Impl*> (pUserData)->TimeFit ();
+   }
+
+   // The width of an element's text on one line.
+   static float TextWidth (Rml::Element* pElement)
+   {
+      return static_cast<float> (Rml::ElementUtilities::GetStringWidth (pElement, pElement->GetInnerRML ()));
+   }
+
+   // Run after each layout, before the window is drawn. The Time Scale title
+   // line keeps the UTC time centred: it drops the MTC time when the title
+   // and the MTC time do not both fit beside it, then the UTC time when the
+   // title alone does not. True if what it shows changed.
+   bool TimeFit ()
+   {
+      float fSide      = (m_pTimeRow->GetBox ().GetSize ().x - TextWidth (m_pTimeValue)) / 2.0f;
+      bool  bUtc       = (TextWidth (m_pTimeTitle) <= fSide);
+      bool  bMtc       = (bUtc  &&  TextWidth (m_pMtcValue) <= fSide);
+      bool  bUtc_Shown = !m_pTimeValue->IsClassSet ("hidden");
+      bool  bMtc_Shown = !m_pMtcValue->IsClassSet ("no-room");
+      bool  bResult    = (bUtc != bUtc_Shown  ||  bMtc != bMtc_Shown);
+
+      if (bResult)
+      {
+         m_pTimeValue->SetClass ("hidden",  !bUtc);
+         m_pMtcValue ->SetClass ("hidden",  !bUtc);
+         m_pMtcValue ->SetClass ("no-room", !bMtc);
+      }
+
+      return bResult;
+   }
+
+   // A slider the user moves writes to the tab in front and records what that
+   // tab now holds, so Refresh does not mistake the write for an outside
+   // change and move the slider under the pointer.
    void ProcessEvent (Rml::Event& Event) override
    {
-      Rml::Element* pElement = Event.GetCurrentElement ();
+      Rml::Element*     pElement  = Event.GetCurrentElement ();
+      SNEEZE::VIEWPORT* pViewport = (m_bRefresh ? nullptr : Viewport ());
 
       if (Event.GetId () == Rml::EventId::Change  &&  pElement == m_pSpeedInput)
       {
-         int nPosition = static_cast<int> (Event.GetParameter<float> ("value", static_cast<float> (APP::kMovementSpeedDefault)) + 0.5f);
-         APPNATIVE::GetInstance ()->MovementSpeedPosition (nPosition);
+         float fScale = Scale_Value (Event.GetParameter<float> ("value", 0.0f));
+
+         if (!m_bRefresh)
+         {
+            APPNATIVE::GetInstance ()->MovementScale (fScale);
+            m_fSpeed = APPNATIVE::GetInstance ()->MovementScale ();
+         }
+
+         m_pSpeedValue->SetInnerRML (FormatScale (fScale));
       }
       else if (Event.GetId () == Rml::EventId::Change  &&  pElement == m_pAmbientInput)
       {
          float fAmbient = Event.GetParameter<float> ("value", 0.0f);
 
-         if (!m_bRefresh  &&  m_pViewport)
+         if (pViewport)
          {
-            m_pViewport->Ambient (fAmbient);
+            pViewport->Ambient (fAmbient);
+            m_fAmbient = pViewport->Ambient ();
             DefaultsNote ("");
          }
 
-         m_pAmbientValue->SetInnerRML (FormatValue (fAmbient));
+         m_pAmbientValue->SetInnerRML (FormatReadout (fAmbient));
+      }
+      else if (Event.GetId () == Rml::EventId::Change  &&  pElement == m_pZoomInput)
+      {
+         float fZoom = Scale_Value (Event.GetParameter<float> ("value", 0.0f));
+
+         if (pViewport)
+         {
+            pViewport->Zoom (fZoom);
+            m_fZoom = pViewport->Zoom ();
+            DefaultsNote ("");
+         }
+
+         m_pZoomValue->SetInnerRML (FormatScale (fZoom));
       }
       else if (Event.GetId () == Rml::EventId::Change  &&  pElement == m_pSpreadInput)
       {
          float fSpread = Event.GetParameter<float> ("value", SNEEZE::VIEWPORT::SPREAD_MAX);
 
-         if (!m_bRefresh  &&  m_pViewport)
+         if (pViewport)
          {
-            m_pViewport->Spread (fSpread);
+            pViewport->Spread (fSpread);
+            m_fSpread = pViewport->Spread ();
             DefaultsNote ("");
          }
 
-         m_pSpreadValue->SetInnerRML (FormatValue (fSpread));
+         m_pSpreadValue->SetInnerRML (FormatReadout (fSpread));
       }
       else if (Event.GetId () == Rml::EventId::Change  &&  pElement == m_pTimeScaleInput)
       {
          float fTimeScale = TimeScale_Value (Event.GetParameter<float> ("value", 1.0f));
 
-         if (!m_bRefresh  &&  m_pViewport)
+         if (pViewport)
          {
-            m_pViewport->TimeScale (fTimeScale);
+            pViewport->TimeScale (fTimeScale);
+            m_fTimeScale = pViewport->TimeScale ();
             DefaultsNote ("");
          }
 
@@ -1120,13 +1410,14 @@ div.defaults-note
       {
          float fTrailLength = Event.GetParameter<float> ("value", SNEEZE::VIEWPORT::TRAIL_LENGTH_MAX);
 
-         if (!m_bRefresh  &&  m_pViewport)
+         if (pViewport)
          {
-            m_pViewport->TrailLength (fTrailLength);
+            pViewport->TrailLength (fTrailLength);
+            m_fTrailLength = pViewport->TrailLength ();
             DefaultsNote ("");
          }
 
-         m_pTrailValue->SetInnerRML (FormatValue (fTrailLength));
+         m_pTrailValue->SetInnerRML (FormatReadout (fTrailLength));
       }
       else if (Event.GetId () == Rml::EventId::Click)
       {
@@ -1146,6 +1437,10 @@ div.defaults-note
          {
             SaveDefaults ();
          }
+         else if (pElement == m_pBtnReset)
+         {
+            ResetDefaults ();
+         }
          else if (pElement == m_pBtnChange)
          {
             if (m_bEditing)
@@ -1157,16 +1452,25 @@ div.defaults-note
                m_pHomeInput->SetAttribute ("value", HomeUrl ());
                m_pHomeValue->SetClass ("hidden", true);
                m_pHomeInput->SetClass ("hidden", false);
+               m_pBtnCancel->SetClass ("hidden", false);
                m_pBtnChange->SetInnerRML ("Save");
                m_bEditing = true;
                m_pHomeInput->Focus ();
             }
          }
+         else if (pElement == m_pBtnCancel)
+         {
+            EndHomeEdit ();
+         }
       }
-      else if (Event.GetId () == Rml::EventId::Keydown)
+      else if (Event.GetId () == Rml::EventId::Keydown  &&  m_bEditing)
       {
-         if (m_bEditing  &&  Event.GetParameter<int> ("key_identifier", 0) == Rml::Input::KI_RETURN)
+         int nKey = Event.GetParameter<int> ("key_identifier", 0);
+
+         if (nKey == Rml::Input::KI_RETURN)
             SaveHome ();
+         else if (nKey == Rml::Input::KI_ESCAPE)
+            EndHomeEdit ();
       }
    }
 
@@ -1181,24 +1485,43 @@ div.defaults-note
    Rml::Element* m_pHomeValue;
    Rml::Element* m_pHomeInput;
    Rml::Element* m_pBtnChange;
+   Rml::Element* m_pBtnCancel;
    Rml::Element* m_pSpeedInput;
+   Rml::Element* m_pSpeedValue;
    Rml::Element* m_pAmbientInput;
    Rml::Element* m_pAmbientValue;
+   Rml::Element* m_pZoomInput;
+   Rml::Element* m_pZoomValue;
    Rml::Element* m_pSpreadInput;
    Rml::Element* m_pSpreadValue;
    Rml::Element* m_pTimeScaleInput;
    Rml::Element* m_pTimeScaleValue;
+   Rml::Element* m_pTimeRow;
+   Rml::Element* m_pTimeTitle;
    Rml::Element* m_pTimeValue;
+   Rml::Element* m_pMtcValue;
    Rml::Element* m_pTrailInput;
    Rml::Element* m_pTrailValue;
    Rml::Element* m_pBtnDefaults;
+   Rml::Element* m_pBtnReset;
    Rml::Element* m_pDefaultsNote;
    std::string   m_sTime;
+   std::string   m_sMtc;
    bool          m_bEditing;
    bool          m_bRefresh;
    void*         m_pOwner;
 
-   SNEEZE::VIEWPORT* m_pViewport;
+   ISETTINGS_HOST*   m_pHost;
+
+   // What the sliders show: the viewport and its values when they were last
+   // set (Refresh compares against them) and the movement speed.
+   SNEEZE::VIEWPORT* m_pViewport_Shown;
+   float             m_fSpeed;
+   float             m_fAmbient;
+   float             m_fZoom;
+   float             m_fSpread;
+   float             m_fTimeScale;
+   float             m_fTrailLength;
 };
 
 /*******************************************************************************************************************************
@@ -1218,19 +1541,9 @@ SETTINGS_RML::~SETTINGS_RML ()
 
 bool SETTINGS_RML::Initialize ()  { return m_pImpl->Initialize (); }
 
-void SETTINGS_RML::Toggle ()      {        m_pImpl->m_Window.Toggle (); }
 void SETTINGS_RML::Show ()        {        m_pImpl->m_Window.Show (); }
-bool SETTINGS_RML::IsVisible () const { return m_pImpl->m_Window.IsVisible (); }
-bool SETTINGS_RML::IsOpen () const    { return m_pImpl->m_Window.IsOpen (); }
 
-void SETTINGS_RML::SetOwner (void* hOwner) { m_pImpl->m_pOwner = hOwner; }
+void SETTINGS_RML::SetOwner (void* hOwner)      { m_pImpl->m_pOwner = hOwner; }
+void SETTINGS_RML::Host (ISETTINGS_HOST* pHost) { m_pImpl->m_pHost = pHost; }
 
-void SETTINGS_RML::Tick ()  { m_pImpl->RefreshTime (); }
-
-void SETTINGS_RML::Viewport (SNEEZE::VIEWPORT* pViewport)
-{
-   m_pImpl->m_pViewport = pViewport;
-
-   if (m_pImpl->m_Window.IsVisible ())
-      m_pImpl->RefreshViewportSliders ();
-}
+void SETTINGS_RML::Tick ()  { m_pImpl->Refresh (); }

@@ -239,9 +239,14 @@ xcopy /Y /I "$(RubidiumRoot)\pkg\logo.png" "$(OutDir)images\"</Command>
     <ClCompile Include="..\src\inspector\security\Security_Frame.cpp" />
     <ClCompile Include="..\src\inspector\security\Security_Containers.cpp" />
     <ClCompile Include="..\src\inspector\security\Security_Preview.cpp" />
-    <ClCompile Include="..\src\inspector\diagnostic\Diagnostic_Frame.cpp" />
-    <ClCompile Include="..\src\inspector\diagnostic\Diagnostic_Movement.cpp" />
-    <ClCompile Include="..\src\inspector\diagnostic\Diagnostic_Position.cpp" />
+    <ClCompile Include="..\src\inspector\compositor\Compositor_Anchors.cpp" />
+    <ClCompile Include="..\src\inspector\compositor\Compositor_Camera.cpp" />
+    <ClCompile Include="..\src\inspector\compositor\Compositor_Frame.cpp" />
+    <ClCompile Include="..\src\inspector\compositor\Compositor_Location.cpp" />
+    <ClCompile Include="..\src\inspector\compositor\Compositor_Movement.cpp" />
+    <ClCompile Include="..\src\inspector\compositor\Compositor_Rendering.cpp" />
+    <ClCompile Include="..\src\inspector\compositor\Compositor_Time.cpp" />
+    <ClCompile Include="..\src\inspector\compositor\Compositor_View.cpp" />
     <ClCompile Include="..\src\rmlui_sdl\RmlUi_SDL.cpp" />
     <ClCompile Include="..\src\rmlui_sdl\RmlUi_SDL_Renderer.cpp" />
     <ClCompile Include="..\src\rmlui_sdl\RmlUi_SDL_Platform.cpp" />
@@ -303,7 +308,7 @@ xcopy /Y /I "$(RubidiumRoot)\pkg\logo.png" "$(OutDir)images\"</Command>
     <ClInclude Include="..\src\inspector\memory\Memory.h" />
     <ClInclude Include="..\src\inspector\storage\Storage.h" />
     <ClInclude Include="..\src\inspector\security\Security.h" />
-    <ClInclude Include="..\src\inspector\diagnostic\Diagnostic.h" />
+    <ClInclude Include="..\src\inspector\compositor\Compositor.h" />
     <ClInclude Include="..\src\rmlui_sdl\RmlUi_SDL.h" />
     <ClInclude Include="..\src\rmlui_sdl\RmlUi_SDL_Renderer.h" />
     <ClInclude Include="..\src\rmlui_sdl\RmlUi_SDL_Platform.h" />

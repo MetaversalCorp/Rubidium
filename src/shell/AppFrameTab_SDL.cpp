@@ -1,7 +1,6 @@
 // Copyright 2026 Metaversal Corporation. All rights reserved.
 
 #include "AppFrameTab_SDL.h"
-#include "Brand.h"
 
 #include <cmath>
 
@@ -206,29 +205,8 @@ public:
       m_pCanvas->Present (pFB, nFbW, nFbH);
    }
 
-   // Compositor thread: keep the message for the tab's next ProcessInput, or
-   // drop it when the halt has ended on its own.
-   void OnReorient (bool bHalted, const std::string& sFrom, const std::string& sTo) override
-   {
-      std::lock_guard<std::mutex> guard (m_mxReorient);
-
-      m_sReorient = bHalted ? "Your orientation will change from " + sFrom + " to " + sTo + "." : std::string ();
-   }
-
-   bool Reorient_Consume (std::string& sMessage)
-   {
-      std::lock_guard<std::mutex> guard (m_mxReorient);
-
-      sMessage = std::move (m_sReorient);
-      m_sReorient.clear ();
-
-      return !sMessage.empty ();
-   }
-
 private:
    RUBIDIUM::CANVAS* m_pCanvas;
-   std::mutex        m_mxReorient;
-   std::string       m_sReorient;
 };
 
 /*******************************************************************************************************************************
@@ -239,7 +217,6 @@ APPFRAMETAB_SDL::APPFRAMETAB_SDL (SNEEZE::ENGINE* pSneeze, LOGGER* pLogger) :
    m_pLogger       (pLogger),
    m_pSneeze       (pSneeze),
    m_pInspectorRml (nullptr),
-   m_pSettingsRml  (nullptr),
    m_pCanvas       (new CANVAS_NATIVE (pLogger)),
    m_pContext      (nullptr),
    m_pViewport     (nullptr),
@@ -261,12 +238,6 @@ APPFRAMETAB_SDL::~APPFRAMETAB_SDL ()
    {
       delete m_pInspectorRml;
       m_pInspectorRml = nullptr;
-   }
-
-   if (m_pSettingsRml)
-   {
-      delete m_pSettingsRml;
-      m_pSettingsRml = nullptr;
    }
 
    delete m_pCanvas;
@@ -307,7 +278,7 @@ bool APPFRAMETAB_SDL::Init (void* pParentNative, int nContentTop, int nWidth, in
 
       nlohmann::json& jSettings = APPNATIVE::GetInstance ()->SettingToJSON ();
 
-      m_sUrl = jSettings["home"];
+      m_sUrl = jSettings["homepage"];
 #ifdef __ANDROID__
       // TEMPORARY -- Quest test launch into the solar system. Remove after testing.
       m_sUrl = "https://cdn.rp1.com/test/RP1-solarsystem.msf.json";
@@ -326,9 +297,6 @@ bool APPFRAMETAB_SDL::CreateContext (bool bReset)
    if ((m_pContext = m_pSneeze->Context_Open (m_pCtxHost, m_sUrl, m_eSession, bReset)) != nullptr)
    {
       m_pViewport = m_pContext->Viewport ();
-
-      if (m_pSettingsRml)
-         m_pSettingsRml->Viewport (m_pViewport);
 
       if (m_pInspectorRml)
       {
@@ -349,9 +317,6 @@ void APPFRAMETAB_SDL::DestroyContext ()
 
    if (m_pContext)
    {
-      if (m_pSettingsRml)
-         m_pSettingsRml->Viewport (nullptr);
-
       m_pSneeze->Context_Close (m_pContext);
       m_pContext  = nullptr;
       m_pViewport = nullptr;
@@ -365,19 +330,6 @@ void APPFRAMETAB_SDL::ProcessInput ()
 
    if (m_pInspectorRml)
       m_pInspectorRml->ProcessPendingFiles ();
-
-   if (m_pSettingsRml)
-      m_pSettingsRml->Tick ();
-
-   // The view crossed into a region whose up differs and has stopped; the new
-   // up is taken when the user dismisses the message.
-   std::string sReorient;
-
-   if (m_pVPHost  &&  m_pViewport  &&  static_cast<VIEWPORT_HOST_SDL*> (m_pVPHost)->Reorient_Consume (sReorient))
-   {
-      SDL_ShowSimpleMessageBox (SDL_MESSAGEBOX_INFORMATION, PRODUCT_NAME, sReorient.c_str (), nullptr);
-      m_pViewport->Reorient ();
-   }
 }
 
 void APPFRAMETAB_SDL::ApplyMovementKeyEvent (SDL_Event& Event)
@@ -428,40 +380,10 @@ void APPFRAMETAB_SDL::ToggleInspector ()
       m_pInspectorRml->Toggle ();
 }
 
-void APPFRAMETAB_SDL::ShowSettings (void* pOwner)
-{
-   if (!m_pSettingsRml)
-   {
-      m_pSettingsRml = new SETTINGS_RML ();
-
-      if (!m_pSettingsRml->Initialize ())
-      {
-         m_pLogger->Log (LOGGER::kLOGLEVEL_Warning, "Tab", "Settings window failed to initialize");
-         delete m_pSettingsRml;
-         m_pSettingsRml = nullptr;
-      }
-   }
-
-   if (m_pSettingsRml)
-   {
-      m_pSettingsRml->SetOwner (pOwner);
-      m_pSettingsRml->Viewport (m_pViewport);
-
-      // Always bring the (single) Settings window to the front rather than
-      // toggling it -- de-minimizes it if the user had minimized it. Closing is
-      // done via the window's own close button, matching the Win32 build.
-      m_pSettingsRml->Show ();
-   }
-}
-
-bool APPFRAMETAB_SDL::IsSettingsOpen () const
-{
-   return m_pSettingsRml  &&  m_pSettingsRml->IsOpen ();
-}
-
 const std::string& APPFRAMETAB_SDL::Title () const { return m_sTitle; }
 const std::string& APPFRAMETAB_SDL::Url   () const { return m_sUrl; }
 CANVAS*            APPFRAMETAB_SDL::Canvas () const { return m_pCanvas; }
+SNEEZE::VIEWPORT*  APPFRAMETAB_SDL::Viewport () const { return m_pViewport; }
 
 void APPFRAMETAB_SDL::Title (const std::string& sTitle) { m_sTitle = sTitle; }
 

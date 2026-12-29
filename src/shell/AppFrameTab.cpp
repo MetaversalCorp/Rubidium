@@ -1,7 +1,6 @@
 // Copyright 2026 Metaversal Corporation. All rights reserved.
 
 #include "AppFrameTab.h"
-#include "Brand.h"
 
 using namespace RUBIDIUM;
 
@@ -152,29 +151,8 @@ public:
       m_pCanvas->Present (pFB, nFbW, nFbH);
    }
 
-   // Compositor thread: keep the message for the tab's next ProcessInput, or
-   // drop it when the halt has ended on its own.
-   void OnReorient (bool bHalted, const std::string& sFrom, const std::string& sTo) override
-   {
-      std::lock_guard<std::mutex> guard (m_mxReorient);
-
-      m_sReorient = bHalted ? "Your orientation will change from " + sFrom + " to " + sTo + "." : std::string ();
-   }
-
-   bool Reorient_Consume (std::string& sMessage)
-   {
-      std::lock_guard<std::mutex> guard (m_mxReorient);
-
-      sMessage = std::move (m_sReorient);
-      m_sReorient.clear ();
-
-      return !sMessage.empty ();
-   }
-
 private:
    CANVAS*           m_pCanvas;
-   std::mutex        m_mxReorient;
-   std::string       m_sReorient;
 };
 
 /*******************************************************************************************************************************
@@ -187,7 +165,6 @@ APPFRAMETAB_NATIVE::APPFRAMETAB_NATIVE (HINSTANCE hInst, LOGGER* pLogger, SNEEZE
    m_wsTitle (wsTitle),
    m_pSneeze (pSneeze),
    m_pInspectorRml (nullptr),
-   m_pSettingsRml (nullptr),
    m_pContext (nullptr),
    m_pViewport (nullptr),
    m_pCtxHost (nullptr),
@@ -195,8 +172,7 @@ APPFRAMETAB_NATIVE::APPFRAMETAB_NATIVE (HINSTANCE hInst, LOGGER* pLogger, SNEEZE
    m_pCanvas (new CANVAS_NATIVE (pLogger)),
    m_nCanvasPosY (0),
    m_eSession (SNEEZE::CONTEXT::kSESSION_PERSISTENT),
-   m_bActive (false),
-   m_hwndOwner (NULL)
+   m_bActive (false)
 {
 }
 
@@ -208,12 +184,6 @@ APPFRAMETAB_NATIVE::~APPFRAMETAB_NATIVE ()
    {
       delete m_pInspectorRml;
       m_pInspectorRml = nullptr;
-   }
-
-   if (m_pSettingsRml)
-   {
-      delete m_pSettingsRml;
-      m_pSettingsRml = nullptr;
    }
 
    delete m_pCanvas;
@@ -228,7 +198,6 @@ bool APPFRAMETAB_NATIVE::Init (HWND hwndParent, int nX, int nY, int nWidth, int 
    bool bResult = false;
 
    m_nCanvasPosY = nY;
-   m_hwndOwner   = hwndParent;
 
    if (m_pCanvas->Initialize (hwndParent, nWidth, nHeight))
    {
@@ -252,7 +221,7 @@ bool APPFRAMETAB_NATIVE::Init (HWND hwndParent, int nX, int nY, int nWidth, int 
 
       nlohmann::json& jSettings = APPNATIVE::GetInstance ()->SettingToJSON ();
 
-      m_sUrl      = jSettings["home"];
+      m_sUrl      = jSettings["homepage"];
       m_eSession  = eSession;
 
       APPNATIVE::GetInstance ()->UrlHistory_Add (m_sUrl);
@@ -270,9 +239,6 @@ bool APPFRAMETAB_NATIVE::CreateContext (bool bReset)
    if ((m_pContext = m_pSneeze->Context_Open (m_pCtxHost, m_sUrl, m_eSession, bReset)) != nullptr)
    {
       m_pViewport = m_pContext->Viewport ();
-
-      if (m_pSettingsRml)
-         m_pSettingsRml->Viewport (m_pViewport);
 
       struct ENUM_PURGE : SNEEZE::IENUM_FILE
       {
@@ -309,9 +275,6 @@ void APPFRAMETAB_NATIVE::DestroyContext ()
 
    if (m_pContext)
    {
-      if (m_pSettingsRml)
-         m_pSettingsRml->Viewport (nullptr);
-
       m_pSneeze->Context_Close (m_pContext);
       m_pContext = nullptr;
       m_pViewport = nullptr;
@@ -321,6 +284,11 @@ void APPFRAMETAB_NATIVE::DestroyContext ()
 const std::wstring& APPFRAMETAB_NATIVE::Title () const
 {
    return m_wsTitle;
+}
+
+SNEEZE::VIEWPORT* APPFRAMETAB_NATIVE::Viewport () const
+{
+   return m_pViewport;
 }
 
 void APPFRAMETAB_NATIVE::Title (std::wstring& wsTitle)
@@ -366,19 +334,6 @@ void APPFRAMETAB_NATIVE::ProcessInput ()
 
    if (m_pInspectorRml)
       m_pInspectorRml->ProcessPendingFiles ();
-
-   if (m_pSettingsRml)
-      m_pSettingsRml->Tick ();
-
-   // The view crossed into a region whose up differs and has stopped; the new
-   // up is taken when the user dismisses the message.
-   std::string sReorient;
-
-   if (m_pVPHost  &&  m_pViewport  &&  static_cast<VIEWPORT_HOST*> (m_pVPHost)->Reorient_Consume (sReorient))
-   {
-      MessageBoxA (m_hwndOwner, sReorient.c_str (), PRODUCT_NAME, MB_OK | MB_ICONINFORMATION);
-      m_pViewport->Reorient ();
-   }
 }
 
 void APPFRAMETAB_NATIVE::Show (bool bShow)
@@ -402,28 +357,6 @@ void APPFRAMETAB_NATIVE::ToggleInspector ()
 {
    if (m_pInspectorRml)
       m_pInspectorRml->Toggle ();
-}
-
-void APPFRAMETAB_NATIVE::ShowSettings ()
-{
-   if (!m_pSettingsRml)
-   {
-      m_pSettingsRml = new SETTINGS_RML ();
-
-      if (!m_pSettingsRml->Initialize ())
-      {
-         m_pLogger->Log (LOGGER::kLOGLEVEL_Warning, "Tab", "Settings window failed to initialize");
-         delete m_pSettingsRml;
-         m_pSettingsRml = nullptr;
-      }
-   }
-
-   if (m_pSettingsRml)
-   {
-      m_pSettingsRml->SetOwner ((void*) m_hwndOwner);
-      m_pSettingsRml->Viewport (m_pViewport);
-      m_pSettingsRml->Toggle ();
-   }
 }
 
 void APPFRAMETAB_NATIVE::UpdateUrl (HWND hWndEdit)

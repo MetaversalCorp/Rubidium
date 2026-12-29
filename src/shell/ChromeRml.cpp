@@ -549,6 +549,7 @@ public:
       m_pUrlDispatch       (nullptr),
       m_nUrlSDLWindowID    (0),
       m_bUrlOpen           (false),
+      m_bUrlMute           (false),
       m_pMenuWindow        (nullptr),
       m_pMenuRenderer      (nullptr),
       m_pMenuRmlRenderer   (nullptr),
@@ -874,6 +875,7 @@ public:
                   if (m_pUrlBar)
                   {
                      m_pUrlBar->AddEventListener (Rml::EventId::Keydown, this);
+                     m_pUrlBar->AddEventListener (Rml::EventId::Change, this);
                      m_pUrlBar->AddEventListener (Rml::EventId::Click, this);
 
                      // Sneeze owns the global RmlUi system interface, so focusing
@@ -1190,6 +1192,16 @@ public:
       }
    }
 
+   void ApplyUrlDropList (const std::vector<std::string>& asUrl)
+   {
+      m_asUrlHistory = asUrl;
+
+      if (m_pUrlRoot)
+         m_pUrlRoot->SetInnerRML (BuildUrlRml (m_asUrlHistory));
+
+      UpdateUrlPopupPosition ();
+   }
+
    void SetUrlDropOpen (bool bOpen)
    {
       if (m_bUrlOpen == bOpen)
@@ -1202,12 +1214,8 @@ public:
          if (bOpen)
          {
             // Snapshot the history so row indices map to a stable list while open.
-            m_asUrlHistory = m_pHost ? m_pHost->Chrome_UrlHistory () : std::vector<std::string> ();
+            ApplyUrlDropList (m_pHost ? m_pHost->Chrome_UrlHistory (std::string ()) : std::vector<std::string> ());
 
-            if (m_pUrlRoot)
-               m_pUrlRoot->SetInnerRML (BuildUrlRml (m_asUrlHistory));
-
-            UpdateUrlPopupPosition ();
             SDL_ShowWindow (m_pUrlWindow);
             SDL_RaiseWindow (m_pUrlWindow);
             RenderUrlPopup ();
@@ -1219,6 +1227,35 @@ public:
       }
 
       Render ();
+   }
+
+   void FilterUrlDrop ()
+   {
+      std::string sQuery;
+
+      if (m_pUrlBar)
+         sQuery = std::string (m_pUrlBar->GetAttribute<Rml::String> ("value", "").c_str ());
+
+      std::vector<std::string> asUrl = m_pHost ? m_pHost->Chrome_UrlHistory (sQuery) : std::vector<std::string> ();
+
+      if (asUrl.empty ())
+      {
+         SetUrlDropOpen (false);
+      }
+      else if (m_pUrlWindow)
+      {
+         ApplyUrlDropList (asUrl);
+
+         if (!m_bUrlOpen)
+         {
+            m_bUrlOpen = true;
+            SDL_ShowWindow (m_pUrlWindow);
+            SDL_RaiseWindow (m_pUrlWindow);
+         }
+
+         RenderUrlPopup ();
+         Render ();
+      }
    }
 
    void UpdateMenuPopupPosition ()
@@ -1334,7 +1371,7 @@ public:
    {
       if (Event.GetId () == Rml::EventId::Click)
       {
-         // A modal child window (Settings) is open: swallow every chrome click so
+         // A modal child window (Release Notes) is open: swallow every chrome click so
          // tabs, the caption close button, the ellipsis menu, etc. are inert --
          // the windowing-system modality is unreliable on some compositors.
          if (m_bModalBlocked)
@@ -1414,7 +1451,11 @@ public:
                   const std::string& sUrl = m_asUrlHistory[nUrlIx];
 
                   if (m_pUrlBar)
+                  {
+                     m_bUrlMute = true;
                      m_pUrlBar->SetAttribute ("value", sUrl);
+                     m_bUrlMute = false;
+                  }
 
                   m_pHost->Chrome_OnUrlSubmit (sUrl);
                }
@@ -1487,6 +1528,11 @@ public:
          {
             SetPopupMenuOpen (false);
          }
+      }
+      else if (Event.GetId () == Rml::EventId::Change)
+      {
+         if (!m_bUrlMute  &&  IsUrlBarFocused ())
+            FilterUrlDrop ();
       }
       else if (Event.GetId () == Rml::EventId::Keydown)
       {
@@ -1579,7 +1625,11 @@ public:
    void SetUrl (const std::string& sUrl)
    {
       if (m_pUrlBar)
+      {
+         m_bUrlMute = true;
          m_pUrlBar->SetAttribute ("value", sUrl);
+         m_bUrlMute = false;
+      }
    }
 
    float DisplayScale () const
@@ -1974,6 +2024,7 @@ public:
    URL_WINDOW*           m_pUrlDispatch;
    SDL_WindowID          m_nUrlSDLWindowID;
    bool                  m_bUrlOpen;
+   bool                  m_bUrlMute;           // true while the bar text is set programmatically
    std::vector<std::string> m_asUrlHistory;   // snapshot while the dropdown is open
    SDL_Window*           m_pMenuWindow;
    SDL_Renderer*         m_pMenuRenderer;
@@ -1986,7 +2037,7 @@ public:
    SDL_WindowID          m_nMenuSDLWindowID;
    ICHROME_HOST*         m_pHost;
    bool                  m_bMenuOpen;
-   bool                  m_bModalBlocked;    // a modal child (Settings) is open -- ignore all chrome clicks
+   bool                  m_bModalBlocked;    // a modal child (Release Notes) is open -- ignore all chrome clicks
    bool                  m_bMacFullscreen;   // macOS: window is in a fullscreen Space (minimize disabled)
    int                   m_nMacTopInset;     // macOS: points the chrome is pushed down while the menu bar is revealed in fullscreen
    bool                  m_bWndMaximized;    // non-macOS: tracks our manual maximize state

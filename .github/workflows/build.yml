@@ -12,7 +12,7 @@ on:
     inputs:
       sneeze_run_id:
         description: >-
-          Optional Sneeze workflow run ID (from github.com/.../actions/runs/ID).
+          Optional Sneeze Build All run ID (from github.com/.../actions/runs/ID).
           Skips auto-discovery when set. Only the artifacts needed by the
           checked OS boxes are required on that run.
         required: false
@@ -81,8 +81,9 @@ jobs:
           retention-days: 7
 
   # ---------------------------------------------------------------------------
-  # Find matching Sneeze CI run. Manual OS checkboxes limit which artifacts
-  # are required; a Quest-only run does not need linux-libs or macos-libs.
+  # Find matching Sneeze CI run — newest Build All on main, unless specified.
+  # Manual OS checkboxes limit which artifacts are required; a Quest-only run
+  # does not need linux-libs or macos-libs.
   # ---------------------------------------------------------------------------
 
   find-sneeze:
@@ -357,6 +358,8 @@ jobs:
             return 0
           }
 
+          # Sneeze publishes Linux, Android, and macOS from one Build All run.
+          # Build Linux and Build macOS are manual rebuilds only.
           # Paginate: a Sneeze run can list more than 100 artifacts.
           has_artifact() {
             local rid="$1"
@@ -443,6 +446,7 @@ jobs:
             gh api "repos/${{ env.SNEEZE_REPO }}/actions/runs/$1" --jq .head_sha
           }
 
+          RUN_ID=""
           LINUX_RUN=""
           MACOS_RUN=""
           ANDROID_RUN=""
@@ -469,68 +473,79 @@ jobs:
           if [ -n "$MANUAL_RUN_ID" ]
           then
             log "workflow_dispatch sneeze_run_id=${MANUAL_RUN_ID}"
+            if ! [[ "$MANUAL_RUN_ID" =~ ^[0-9]+$ ]]
+            then
+              echo "::error::sneeze_run_id must be a numeric Sneeze run ID." >&2
+              exit 1
+            fi
             MANUAL_CONCLUSION=$(gh api "repos/${{ env.SNEEZE_REPO }}/actions/runs/${MANUAL_RUN_ID}" --jq '.conclusion // "none"')
             if [ "$MANUAL_CONCLUSION" != "success" ]
             then
               echo "::error::sneeze_run_id ${MANUAL_RUN_ID} concluded ${MANUAL_CONCLUSION}, not success." >&2
               exit 1
             fi
+            RUN_ID="$MANUAL_RUN_ID"
             if [ "$BUILD_LINUX" = "true" ]
             then
-              log "Requiring linux-libs on Sneeze run ${MANUAL_RUN_ID}..."
-              require_run_artifact "$MANUAL_RUN_ID" linux-libs
-              LINUX_RUN="$MANUAL_RUN_ID"
+              log "Requiring linux-libs on Sneeze run ${RUN_ID}..."
+              require_run_artifact "$RUN_ID" linux-libs
+              LINUX_RUN="$RUN_ID"
             fi
             if [ "$NEED_ANDROID_LIBS" = "true" ]
             then
-              log "Requiring android-libs and linux-glslang on Sneeze run ${MANUAL_RUN_ID}..."
-              require_run_artifact "$MANUAL_RUN_ID" android-libs
-              require_run_artifact "$MANUAL_RUN_ID" linux-glslang
-              ANDROID_RUN="$MANUAL_RUN_ID"
-              LINUX_RUN="$MANUAL_RUN_ID"
+              log "Requiring android-libs and linux-glslang on Sneeze run ${RUN_ID}..."
+              require_run_artifact "$RUN_ID" android-libs
+              require_run_artifact "$RUN_ID" linux-glslang
+              ANDROID_RUN="$RUN_ID"
+              LINUX_RUN="$RUN_ID"
             fi
             if [ "$BUILD_MACOS" = "true" ]
             then
-              log "Requiring macos-libs on Sneeze run ${MANUAL_RUN_ID}..."
-              require_run_artifact "$MANUAL_RUN_ID" macos-libs
-              MACOS_RUN="$MANUAL_RUN_ID"
+              log "Requiring macos-libs on Sneeze run ${RUN_ID}..."
+              require_run_artifact "$RUN_ID" macos-libs
+              MACOS_RUN="$RUN_ID"
             fi
           else
-            if [ "$BUILD_LINUX" = "true" ] || [ "$NEED_ANDROID_LIBS" = "true" ]
+            log "Requiring the latest Sneeze Build All run to have succeeded..."
+            if [ "$BUILD_LINUX" = "true" ]
             then
-              log "Requiring the latest Sneeze Build Linux run to have succeeded..."
-              if [ "$BUILD_LINUX" = "true" ]
-              then
-                LINUX_RUN=$(require_latest_artifact build-linux.yml linux-libs | tail -n 1)
-              else
-                LINUX_RUN=$(require_latest_artifact build-linux.yml linux-glslang | tail -n 1)
-              fi
-              if [ "$NEED_ANDROID_LIBS" = "true" ]
-              then
-                require_run_artifact "$LINUX_RUN" linux-glslang
-                log "Checking android-libs on the latest Build Linux run ${LINUX_RUN}..."
-                if has_artifact "$LINUX_RUN" android-libs
-                then
-                  ANDROID_RUN="$LINUX_RUN"
-                elif [ "$MANUAL_RUN" = "true" ]
-                then
-                  echo "::error::Latest Sneeze Build Linux run ${LINUX_RUN} is missing android-libs." >&2
-                  exit 1
-                else
-                  log "No android-libs on the latest Build Linux run. Android and Quest will be skipped."
-                fi
-              fi
+              RUN_ID=$(require_latest_artifact build-all.yml linux-libs | tail -n 1)
+            elif [ "$BUILD_MACOS" = "true" ]
+            then
+              RUN_ID=$(require_latest_artifact build-all.yml macos-libs | tail -n 1)
+            else
+              RUN_ID=$(require_latest_artifact build-all.yml linux-glslang | tail -n 1)
+            fi
+            if [ "$BUILD_LINUX" = "true" ]
+            then
+              LINUX_RUN="$RUN_ID"
             fi
             if [ "$BUILD_MACOS" = "true" ]
             then
-              log "Requiring the latest Sneeze Build All run to have succeeded with macos-libs..."
-              MACOS_RUN=$(require_latest_artifact build-all.yml macos-libs | tail -n 1)
+              require_run_artifact "$RUN_ID" macos-libs
+              MACOS_RUN="$RUN_ID"
+            fi
+            if [ "$NEED_ANDROID_LIBS" = "true" ]
+            then
+              require_run_artifact "$RUN_ID" linux-glslang
+              LINUX_RUN="$RUN_ID"
+              log "Checking android-libs on the latest Build All run ${RUN_ID}..."
+              if has_artifact "$RUN_ID" android-libs
+              then
+                ANDROID_RUN="$RUN_ID"
+              elif [ "$MANUAL_RUN" = "true" ]
+              then
+                echo "::error::Latest Sneeze Build All run ${RUN_ID} is missing android-libs." >&2
+                exit 1
+              else
+                log "No android-libs on the latest Build All run. Android and Quest will be skipped."
+              fi
             fi
           fi
 
           if [ "$BUILD_LINUX" = "true" ] && ! [[ "$LINUX_RUN" =~ ^[0-9]+$ ]]
           then
-            echo "::error::Need a Sneeze run with linux-libs."
+            echo "::error::Need a Sneeze Build All run with linux-libs."
             log "::endgroup::"
             exit 1
           fi
@@ -542,12 +557,12 @@ jobs:
           fi
           if [ "$BUILD_MACOS" = "true" ] && ! [[ "$MACOS_RUN" =~ ^[0-9]+$ ]]
           then
-            echo "::error::Need a Sneeze run with macos-libs."
+            echo "::error::Need a Sneeze Build All run with macos-libs."
             log "::endgroup::"
             exit 1
           fi
 
-          echo "run_id=$LINUX_RUN" >> "$GITHUB_OUTPUT"
+          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
           echo "linux_run_id=$LINUX_RUN" >> "$GITHUB_OUTPUT"
           echo "macos_run_id=$MACOS_RUN" >> "$GITHUB_OUTPUT"
           echo "android_run_id=$ANDROID_RUN" >> "$GITHUB_OUTPUT"
@@ -566,6 +581,8 @@ jobs:
           then
             ANDROID_SHA=$(run_sha "$ANDROID_RUN")
             log "android run ${ANDROID_RUN} sha ${ANDROID_SHA}"
+          else
+            log "No android-libs on this Sneeze run. Android and Quest will be skipped."
           fi
           echo "linux_sha=$LINUX_SHA" >> "$GITHUB_OUTPUT"
           echo "macos_sha=$MACOS_SHA" >> "$GITHUB_OUTPUT"

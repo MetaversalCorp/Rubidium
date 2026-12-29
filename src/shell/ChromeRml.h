@@ -38,7 +38,8 @@ namespace RUBIDIUM
       virtual void Chrome_OnExit      ()                       = 0;
 
       // Persisted address-bar history (most-recent first) for the URL dropdown.
-      virtual std::vector<std::string> Chrome_UrlHistory () const = 0;
+      // sQuery filters by case-insensitive substring; empty returns the full list.
+      virtual std::vector<std::string> Chrome_UrlHistory (const std::string& sQuery) const = 0;
 
       // Ellipsis menu actions (mirrors the Win32 popup menu).
       virtual void Chrome_OnNewWindow      (SNEEZE::CONTEXT::eSESSION eSession) = 0;
@@ -77,7 +78,7 @@ namespace RUBIDIUM
 
       void Render ();
 
-      // While blocked (a modal child window such as Settings is open) the chrome
+      // While blocked (a modal child window such as Release Notes is open) the chrome
       // ignores all clicks, mirroring the Win32 EnableWindow(owner, FALSE) modal
       // behaviour so the window cannot be closed or otherwise driven underneath.
       void SetModalBlocked (bool bBlocked);
