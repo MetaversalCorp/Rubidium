@@ -78,7 +78,6 @@ public:
    bool  bMouseLeft;
    bool  bMouseRight;
    float dScrollY;
-   bool  bKeySpace;
    bool  bKeyPlus;
    bool  bKeyMinus;
    bool  bKeySlash;
@@ -88,6 +87,10 @@ public:
    bool  bKeyW;
    bool  bKeyQ;
    bool  bKeyE;
+   bool  bKeyLeft;
+   bool  bKeyRight;
+   bool  bKeyUp;
+   bool  bKeyDown;
    bool  bKeyStar;
    bool  bKeyCtrl;
    bool  bKeyShift;

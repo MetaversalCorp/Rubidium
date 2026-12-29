@@ -10,9 +10,11 @@ CANVAS::CANVAS (LOGGER* pLogger, std::string sName) :
    m_sName (std::move (sName)),
    bMouseLeft (false), bMouseRight (false),
    dScrollY (0.0f),
-   bKeySpace (false), bKeyPlus (false), bKeyMinus (false), bKeySlash (false),
+   bKeyPlus (false), bKeyMinus (false), bKeySlash (false),
    bKeyA (false), bKeyS (false), bKeyD (false), bKeyW (false),
-   bKeyQ (false), bKeyE (false), bKeyStar (false),
+   bKeyQ (false), bKeyE (false),
+   bKeyLeft (false), bKeyRight (false), bKeyUp (false), bKeyDown (false),
+   bKeyStar (false),
    bKeyCtrl (false), bKeyShift (false),
    m_pWindow (nullptr),
    m_pSDLRenderer (nullptr),
@@ -191,7 +193,6 @@ void CANVAS::ApplyMovementKeyEvent (SDL_Event& Event)
 {
    bool bDown = (Event.type == SDL_EVENT_KEY_DOWN);
 
-   if (Event.key.key == SDLK_SPACE)  bKeySpace = bDown;
    if (Event.key.key == SDLK_EQUALS  ||  Event.key.key == SDLK_KP_PLUS)     bKeyPlus  = bDown;
    if (Event.key.key == SDLK_MINUS   ||  Event.key.key == SDLK_KP_MINUS)    bKeyMinus = bDown;
    if (Event.key.key == SDLK_SLASH   ||  Event.key.key == SDLK_KP_DIVIDE)   bKeySlash = bDown;
@@ -201,6 +202,10 @@ void CANVAS::ApplyMovementKeyEvent (SDL_Event& Event)
    if (Event.key.key == SDLK_W)      bKeyW     = bDown;
    if (Event.key.key == SDLK_Q)      bKeyQ     = bDown;
    if (Event.key.key == SDLK_E)      bKeyE     = bDown;
+   if (Event.key.key == SDLK_LEFT)   bKeyLeft  = bDown;
+   if (Event.key.key == SDLK_RIGHT)  bKeyRight = bDown;
+   if (Event.key.key == SDLK_UP)     bKeyUp    = bDown;
+   if (Event.key.key == SDLK_DOWN)   bKeyDown  = bDown;
    if (Event.key.key == SDLK_ASTERISK  ||  Event.key.key == SDLK_KP_MULTIPLY)  bKeyStar  = bDown;
    if (Event.key.key == SDLK_LCTRL  ||  Event.key.key == SDLK_RCTRL)       bKeyCtrl  = bDown;
    if (Event.key.key == SDLK_LSHIFT ||  Event.key.key == SDLK_RSHIFT)      bKeyShift = bDown;
@@ -370,7 +375,10 @@ void CANVAS::ProcessInput (SNEEZE::VIEWPORT* pViewport)
       bKeyW     = (GetAsyncKeyState ('W') & 0x8000) != 0;
       bKeyQ     = (GetAsyncKeyState ('Q') & 0x8000) != 0;
       bKeyE     = (GetAsyncKeyState ('E') & 0x8000) != 0;
-      bKeySpace = (GetAsyncKeyState (VK_SPACE) & 0x8000) != 0;
+      bKeyLeft  = (GetAsyncKeyState (VK_LEFT) & 0x8000) != 0;
+      bKeyRight = (GetAsyncKeyState (VK_RIGHT) & 0x8000) != 0;
+      bKeyUp    = (GetAsyncKeyState (VK_UP) & 0x8000) != 0;
+      bKeyDown  = (GetAsyncKeyState (VK_DOWN) & 0x8000) != 0;
       bKeyCtrl  = (GetAsyncKeyState (VK_CONTROL) & 0x8000) != 0;
       bKeyShift = (GetAsyncKeyState (VK_SHIFT) & 0x8000) != 0;
       bKeyPlus  = ((GetAsyncKeyState (VK_OEM_PLUS)  & 0x8000) != 0)  ||  ((GetAsyncKeyState (VK_ADD)      & 0x8000) != 0);
@@ -391,7 +399,10 @@ void CANVAS::ProcessInput (SNEEZE::VIEWPORT* pViewport)
       bKeyW     = aKeys[SDL_SCANCODE_W];
       bKeyQ     = aKeys[SDL_SCANCODE_Q];
       bKeyE     = aKeys[SDL_SCANCODE_E];
-      bKeySpace = aKeys[SDL_SCANCODE_SPACE];
+      bKeyLeft  = aKeys[SDL_SCANCODE_LEFT];
+      bKeyRight = aKeys[SDL_SCANCODE_RIGHT];
+      bKeyUp    = aKeys[SDL_SCANCODE_UP];
+      bKeyDown  = aKeys[SDL_SCANCODE_DOWN];
       bKeyCtrl  = aKeys[SDL_SCANCODE_LCTRL]  ||  aKeys[SDL_SCANCODE_RCTRL];
       bKeyShift = aKeys[SDL_SCANCODE_LSHIFT] ||  aKeys[SDL_SCANCODE_RSHIFT];
       bKeyPlus  = aKeys[SDL_SCANCODE_EQUALS]  ||  aKeys[SDL_SCANCODE_KP_PLUS];
@@ -414,7 +425,10 @@ void CANVAS::ProcessInput (SNEEZE::VIEWPORT* pViewport)
       bKeyW     = false;
       bKeyQ     = false;
       bKeyE     = false;
-      bKeySpace = false;
+      bKeyLeft  = false;
+      bKeyRight = false;
+      bKeyUp    = false;
+      bKeyDown  = false;
       bKeyCtrl  = false;
       bKeyShift = false;
       bKeyPlus  = false;
@@ -467,7 +481,7 @@ void CANVAS::ProcessInput (SNEEZE::VIEWPORT* pViewport)
    m_bPrevStar  = bKeyStar;
 
    pViewport->Input_Mouse     (nMouseX, nMouseY, nMouseDX, nMouseDY, dScrollY, bMouseLeft, bMouseRight);
-   pViewport->Input_Key       (bKeySpace, bKeyPlus, bKeyMinus, bKeyA, bKeyS, bKeyD, bKeyW, bKeyQ, bKeyE, bKeyShift);
+   pViewport->Input_Key       (bKeyPlus, bKeyMinus, bKeyA, bKeyS, bKeyD, bKeyW, bKeyQ, bKeyE, bKeyLeft, bKeyRight, bKeyUp, bKeyDown, bKeyShift);
    pViewport->Input_MoveScale (pApp->MovementScale ());
    pViewport->DisplayScale    (fDisplayScale);
 

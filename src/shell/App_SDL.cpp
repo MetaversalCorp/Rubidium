@@ -253,9 +253,12 @@ namespace
          case SDLK_A:
          case SDLK_S:
          case SDLK_D:
-         case SDLK_SPACE:
-         case SDLK_LCTRL:
-         case SDLK_RCTRL:
+         case SDLK_Q:
+         case SDLK_E:
+         case SDLK_LEFT:
+         case SDLK_RIGHT:
+         case SDLK_UP:
+         case SDLK_DOWN:
             bResult = true;
             break;
 
