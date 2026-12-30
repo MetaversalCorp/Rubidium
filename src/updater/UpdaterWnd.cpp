@@ -22,32 +22,60 @@ using namespace RUBIDIUM;
 namespace fs = std::filesystem;
 
 UPDATER_NATIVE::UPDATER_NATIVE (IUPDATER* pNotify) :
-   UPDATER (pNotify)
+   UPDATER (pNotify),
+   m_hProcess (nullptr)
 {
 }
 
 UPDATER_NATIVE::~UPDATER_NATIVE ()
 {
+   StopBackgroundCheck ();
 }
 
-void UPDATER_NATIVE::RunCheck (const std::string& sCurrentVersion, bool bForce)
+bool UPDATER_NATIVE::Check_Open (const std::string& sCurrentVersion, const std::string& sSkippedVersion)
 {
+   bool        bResult = false;
    std::string sExe = SetupExePath ();
    std::string sCmd = "\"" + sExe + "\" --check " + sCurrentVersion;
    STARTUPINFOA pSi = {};
    PROCESS_INFORMATION pPi = {};
 
-   if (bForce)
-      sCmd += " --force";
+   if (!sSkippedVersion.empty ())
+      sCmd += " --skip \"" + sSkippedVersion + "\"";
 
    pSi.cb = sizeof (pSi);
 
    if (CreateProcessA (nullptr, const_cast<char*> (sCmd.c_str ()), nullptr, nullptr, FALSE, CREATE_NO_WINDOW | DETACHED_PROCESS,nullptr, nullptr, &pSi, &pPi) != FALSE)
    {
-      WaitForSingleObject (pPi.hProcess, INFINITE);
-
       CloseHandle (pPi.hThread);
-      CloseHandle (pPi.hProcess);
+
+      m_hProcess = pPi.hProcess;
+      bResult    = true;
+   }
+
+   return bResult;
+}
+
+bool UPDATER_NATIVE::Check_Exited (bool& bSuccess)
+{
+   bool bResult = (WaitForSingleObject (m_hProcess, 0) != WAIT_TIMEOUT);
+
+   if (bResult)
+   {
+      DWORD dwExitCode = 1;
+
+      bSuccess = (GetExitCodeProcess (m_hProcess, &dwExitCode) != FALSE  &&  dwExitCode == 0);
+   }
+
+   return bResult;
+}
+
+void UPDATER_NATIVE::Check_Close ()
+{
+   if (m_hProcess != nullptr)
+   {
+      CloseHandle (m_hProcess);
+      m_hProcess = nullptr;
    }
 }
 

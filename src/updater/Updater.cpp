@@ -28,6 +28,9 @@
 
 #include <curl/curl.h>
 
+#include <atomic>
+#include <condition_variable>
+
 #ifdef __APPLE__
 #include <TargetConditionals.h>
 #endif
@@ -92,6 +95,8 @@ namespace RUBIDIUM
          m_Result (CHECK_IDLE),
          m_bShutdown (false),
          m_bNotifyNoUpdate (bNotifyNoUpdate),
+         m_bDone (false),
+         m_tmOpened (0),
          m_pNotify (pNotify)
       {
       }
@@ -103,60 +108,75 @@ namespace RUBIDIUM
          m_condVar.notify_all ();
       }
 
+      bool IsDone () const
+      {
+         return m_bDone;
+      }
+
+      // Shutdown needs m_mutex, so nothing here may wait on RubidiumSetup while
+      // holding it: the wait is m_condVar's, which Shutdown wakes.
       void ThreadLoop ()
       {
          {
             std::unique_lock<std::mutex> mlock (m_mutex);
             while (!Control ())
             {
-               m_condVar.wait_for (mlock, std::chrono::seconds (2));
+               m_condVar.wait_for (mlock, std::chrono::milliseconds (100));
             }
          }
 
-         m_pUpdater->OnCheckComplete ();
+         m_pUpdater->Check_Close ();
+
+         m_bDone = true;
       }
 
       bool Control ()
       {
-         bool bExit = false;
-         int64_t tmNow = 0;
-
          if (m_bShutdown == false)
          {
             if (m_Result == CHECK_IDLE)
             {
-               tmNow = std::chrono::duration_cast<std::chrono::seconds> (std::chrono::system_clock::now ().time_since_epoch ()).count ();
+               m_tmOpened = std::chrono::duration_cast<std::chrono::seconds> (std::chrono::system_clock::now ().time_since_epoch ()).count ();
 
                if (m_bForce)
+                  APPNATIVE::GetInstance ()->Settings ("/updater/skipped_version", "");
+
+               if (m_pUpdater->Check_Open (RUBIDIUM_VERSION, m_pUpdater->SkippedVersion ()))
+                  m_Result = CHECK_PENDING;
+               else
+                  m_Result = CHECK_FAILED;
+            }
+            else if (m_Result == CHECK_PENDING)
+            {
+               bool bSuccess = false;
+
+               if (m_pUpdater->Check_Exited (bSuccess))
                {
-                  nlohmann::json& jSettings = APPNATIVE::GetInstance ()->SettingToJSON (); // Lock
+                  if (bSuccess)
+                     m_Result = m_pUpdater->PollCheckResult (m_tmOpened);
 
-                  if (jSettings.contains ("updater"))
-                     jSettings["updater"]["skipped_version"] = "";
-
-                  // Release
+                  // It exited without leaving a result
+                  if (m_Result == CHECK_PENDING)
+                     m_Result = CHECK_FAILED;
                }
-
-               m_pUpdater->RunCheck (RUBIDIUM_VERSION, m_bForce);
-
-               m_Result = CHECK_PENDING;
             }
 
-            if (m_Result == CHECK_PENDING)
+            if (m_Result == CHECK_UPDATE_AVAILABLE)
             {
-               m_Result = m_pUpdater->PollCheckResult (tmNow);
-
-               if (m_Result == CHECK_UPDATE_AVAILABLE)
-               {
-                  m_pNotify->onUpdaterAvailable (true);
-                  m_bShutdown = true;
-               }
-               else if (m_Result == CHECK_NO_UPDATE)
-               {
-                  if (m_bNotifyNoUpdate)
-                     m_pNotify->onUpdaterAvailable (false);
-                  m_bShutdown = true;
-               }
+               m_pNotify->onUpdaterAvailable (true);
+               m_bShutdown = true;
+            }
+            else if (m_Result == CHECK_NO_UPDATE)
+            {
+               if (m_bNotifyNoUpdate)
+                  m_pNotify->onUpdaterAvailable (false);
+               m_bShutdown = true;
+            }
+            else if (m_Result == CHECK_FAILED)
+            {
+               if (m_bNotifyNoUpdate)
+                  m_pNotify->onUpdaterFailed ();
+               m_bShutdown = true;
             }
          }
 
@@ -173,6 +193,8 @@ namespace RUBIDIUM
       UPDATER*                   m_pUpdater;
       bool                       m_bForce;
       bool                       m_bNotifyNoUpdate;
+      std::atomic<bool>          m_bDone;
+      int64_t                    m_tmOpened;
    };
 }
 
@@ -189,6 +211,10 @@ UPDATER::UPDATER (IUPDATER* pNotify) :
 
 UPDATER::~UPDATER ()
 {
+}
+
+void UPDATER::StopBackgroundCheck ()
+{
    if (m_pUpdaterCheck != nullptr)
       m_pUpdaterCheck->Shutdown ();
 
@@ -202,13 +228,19 @@ UPDATER::~UPDATER ()
 bool UPDATER::Initialize ()
 {
    bool bResult = true;
+   bool bStaged = CheckForStagedUpdate (RUBIDIUM_VERSION);
 
-   if (CheckForStagedUpdate (RUBIDIUM_VERSION))
+   // A skipped version left staged would keep every later version from being
+   // looked for.
+   if (bStaged  &&  IsVersionSkipped ())
    {
-      if (!IsVersionSkipped ())
-      {
-         bResult = Prompt ();
-      }
+      CleanupStaged ();
+      bStaged = false;
+   }
+
+   if (bStaged)
+   {
+      bResult = Prompt ();
    }
    else
    {
@@ -323,16 +355,20 @@ bool UPDATER::CheckForStagedUpdate (const std::string& sCurrentVersion)
 
 bool UPDATER::IsVersionSkipped () const
 {
-   bool bSkipped = false;
-   nlohmann::json& jSettings = APPNATIVE::GetInstance ()->SettingToJSON ();
+   std::string sSkipped = SkippedVersion ();
+
+   return !sSkipped.empty ()  &&  sSkipped == m_sStagedVersion;
+}
+
+std::string UPDATER::SkippedVersion () const
+{
+   std::string    sSkipped;
+   nlohmann::json jSettings = APPNATIVE::GetInstance ()->Settings ();
 
    if (jSettings.contains ("updater"))
-   {
-      std::string sSkipped = jSettings["updater"].value ("skipped_version", "");
-      bSkipped = (!sSkipped.empty ()  &&  sSkipped == m_sStagedVersion);
-   }
+      sSkipped = jSettings["updater"].value ("skipped_version", "");
 
-   return bSkipped;
+   return sSkipped;
 }
 
 std::string UPDATER::StagedVersion () const
@@ -349,12 +385,7 @@ std::string UPDATER::StagedNotes () const
 
 void UPDATER::MarkReleaseNotesSeen ()
 {
-   nlohmann::json& jSettings = APPNATIVE::GetInstance ()->SettingToJSON ();
-
-   if (!jSettings.contains ("release_notes"))
-      jSettings["release_notes"] = nlohmann::json::object ();
-
-   jSettings["release_notes"]["last_seen_version"] = RUBIDIUM_VERSION;
+   APPNATIVE::GetInstance ()->Settings ("/release_notes/last_seen_version", RUBIDIUM_VERSION);
 }
 
 bool UPDATER::ParseReleaseNotesFromManifest (const std::string& sJson, const std::string& sVersion, std::string& sNotes)
@@ -428,22 +459,17 @@ bool UPDATER::FetchManifestJson (std::string& sJson)
 
 void UPDATER::SaveReleaseNotes (const std::string& sVersion, const std::string& sNotes)
 {
-   nlohmann::json& jSettings = APPNATIVE::GetInstance ()->SettingToJSON ();
-
-   if (!jSettings.contains ("release_notes"))
-      jSettings["release_notes"] = nlohmann::json::object ();
-
-   jSettings["release_notes"]["version"] = sVersion;
-   jSettings["release_notes"]["notes"]   = sNotes;
-
-   APPNATIVE::GetInstance ()->SaveSettings ();
+   // Notes before version: a crash between the two leaves the old version,
+   // so the notes are fetched again rather than shown under the wrong one.
+   APPNATIVE::GetInstance ()->Settings ("/release_notes/notes",   sNotes);
+   APPNATIVE::GetInstance ()->Settings ("/release_notes/version", sVersion);
 }
 
 bool UPDATER::SavedReleaseNotes (std::string& sVersion, std::string& sNotes) const
 {
    bool bResult = false;
 
-   nlohmann::json& jSettings = APPNATIVE::GetInstance ()->SettingToJSON ();
+   nlohmann::json jSettings = APPNATIVE::GetInstance ()->Settings ();
 
    if (jSettings.contains ("release_notes"))
    {
@@ -513,7 +539,7 @@ bool UPDATER::PendingReleaseNotes (std::string& sVersion, std::string& sNotes)
 
    if (!bResult)
    {
-      nlohmann::json& jSettings = APPNATIVE::GetInstance ()->SettingToJSON ();
+      nlohmann::json  jSettings = APPNATIVE::GetInstance ()->Settings ();
       std::string     sLastSeen;
 
       if (jSettings.contains ("release_notes"))
@@ -643,28 +669,17 @@ void UPDATER::SpawnApply ()
 
 void UPDATER::SkipVersion ()
 {
-   nlohmann::json& jSettings = APPNATIVE::GetInstance ()->SettingToJSON ();
-
-   if (!jSettings.contains ("updater"))
-      jSettings["updater"] = nlohmann::json::object ();
-
-   jSettings["updater"]["skipped_version"] = m_sStagedVersion;
+   APPNATIVE::GetInstance ()->Settings ("/updater/skipped_version", m_sStagedVersion);
 
    CleanupStaged ();
 }
 
 void UPDATER::ClearStaleSkippedVersion (const std::string& sCurrentVersion)
 {
-   nlohmann::json& jSettings = APPNATIVE::GetInstance ()->SettingToJSON ();
+   std::string sSkipped = SkippedVersion ();
 
-   if (jSettings.contains ("updater"))
-   {
-      std::string sSkipped = jSettings["updater"].value ("skipped_version", "");
-      if (!sSkipped.empty ()  &&  CompareVersions (sSkipped, sCurrentVersion) <= 0)
-      {
-         jSettings["updater"]["skipped_version"] = "";
-      }
-   }
+   if (!sSkipped.empty ()  &&  CompareVersions (sSkipped, sCurrentVersion) <= 0)
+      APPNATIVE::GetInstance ()->Settings ("/updater/skipped_version", "");
 }
 
 void UPDATER::CleanupStaged ()
@@ -746,11 +761,11 @@ bool UPDATER::SpawnBackgroundCheck (bool bForce, bool bNotifyNoUpdate)
 {
    bool bResult = false;
 
+   if (m_pUpdaterCheck != nullptr  &&  m_pUpdaterCheck->IsDone ())
+      StopBackgroundCheck ();
+
    if (m_pUpdaterCheck == nullptr)
    {
-      if (m_threadCheck.joinable ())
-         m_threadCheck.join ();
-
       m_pUpdaterCheck = new UPDATERCHECK (this, bForce, m_pNotify, bNotifyNoUpdate);
       m_threadCheck = std::thread (&UPDATERCHECK::ThreadLoop, m_pUpdaterCheck);
 
@@ -758,11 +773,4 @@ bool UPDATER::SpawnBackgroundCheck (bool bForce, bool bNotifyNoUpdate)
    }
 
    return bResult;
-}
-
-void UPDATER::OnCheckComplete ()
-{
-   delete m_pUpdaterCheck;
-   m_pUpdaterCheck = nullptr;
-   m_threadCheck.detach ();
 }

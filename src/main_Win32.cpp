@@ -49,7 +49,7 @@ int WINAPI WinMain (_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, 
       RUBIDIUM::APPNATIVE* pApp = RUBIDIUM::APPNATIVE::GetInstance ();
 
 #ifdef TEMPORARY_CONSOLE_WINDOW
-      nlohmann::json& jSettings = pApp->SettingToJSON ();
+      nlohmann::json jSettings = pApp->Settings ();
 
       bool bConsole = jSettings["developer"].value ("console", false);
 

@@ -25,10 +25,15 @@ namespace RUBIDIUM
       UPDATER_NATIVE (IUPDATER* pNotify);
       ~UPDATER_NATIVE ();
 
-      void RunCheck (const std::string& sCurrentVersion, bool bForce) override;
+      bool Check_Open   (const std::string& sCurrentVersion, const std::string& sSkippedVersion) override;
+      bool Check_Exited (bool& bSuccess) override;
+      void Check_Close  () override;
 
    protected:
       std::string SetupExePath () const override;
+
+   private:
+      void*          m_hProcess;
    };
 }
 

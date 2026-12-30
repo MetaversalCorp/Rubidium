@@ -201,7 +201,7 @@ bool APPFRAMETAB_SDL::Init (void* pParentNative, int nContentTop, int nWidth, in
       m_pCtxHost = new CONTEXT_HOST (&m_pInspectorRml);
       m_pVPHost  = new VIEWPORT_HOST_SDL (m_pCanvas);
 
-      nlohmann::json& jSettings = APPNATIVE::GetInstance ()->SettingToJSON ();
+      nlohmann::json jSettings = APPNATIVE::GetInstance ()->Settings ();
 
       m_sUrl = jSettings["homepage"];
 

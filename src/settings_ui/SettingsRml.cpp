@@ -731,17 +731,12 @@ div.defaults-note
 
    static void OnGeometryChanged (int nX, int nY, int nWidth, int nHeight, bool bMaximized, void* pUserData)
    {
-      auto& jSettings = APPNATIVE::GetInstance ()->SettingToJSON ();
-      jSettings["settings_window"]["x"]         = nX;
-      jSettings["settings_window"]["y"]         = nY;
-      jSettings["settings_window"]["width"]     = nWidth;
-      jSettings["settings_window"]["height"]    = nHeight;
-      jSettings["settings_window"]["maximized"] = bMaximized;
+      APPNATIVE::GetInstance ()->Settings ("/settings_window", { {"x", nX}, {"y", nY}, {"width", nWidth}, {"height", nHeight}, {"maximized", bMaximized} });
    }
 
    std::string HomeUrl () const
    {
-      return APPNATIVE::GetInstance ()->SettingToJSON ().value ("homepage", std::string (PRODUCT_HOME_URL));
+      return APPNATIVE::GetInstance ()->Settings ().value ("homepage", std::string (PRODUCT_HOME_URL));
    }
 
    static std::string LogoPath ()
@@ -771,9 +766,9 @@ div.defaults-note
       bool   bResult = false;
       size_t nPos;
 
-      auto& jWnd   = APPNATIVE::GetInstance ()->SettingToJSON ()["settings_window"];
-      int   nWidth  = jWnd.value ("width",  1280);
-      int   nHeight = jWnd.value ("height",  720);
+      nlohmann::json jWnd    = APPNATIVE::GetInstance ()->Settings ()["settings_window"];
+      int            nWidth  = jWnd.value ("width",  1280);
+      int            nHeight = jWnd.value ("height",  720);
 
       if (m_Window.Initialize (PRODUCT_NAME " Settings", nWidth, nHeight))
       {
@@ -1294,7 +1289,7 @@ div.defaults-note
       {
          std::string sTrimmed = sNew.substr (nFirst, nLast - nFirst + 1);
 
-         APPNATIVE::GetInstance ()->SettingToJSON ()["homepage"] = sTrimmed;
+         APPNATIVE::GetInstance ()->Settings ("/homepage", sTrimmed);
          m_pHomeValue->SetInnerRML (UTILS::Escape (sTrimmed));
       }
 

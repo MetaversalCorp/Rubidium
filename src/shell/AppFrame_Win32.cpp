@@ -247,7 +247,7 @@ public:
 
    bool Init (HWND hWnd)
    {
-      nlohmann::json& jSettings = APPNATIVE::GetInstance ()->SettingToJSON ();
+      nlohmann::json jSettings = APPNATIVE::GetInstance ()->Settings ();
 
       m_hWnd = hWnd;
 
@@ -886,9 +886,7 @@ public:
    {
       m_pAppFrame->m_pLogger->LogLevel (Level);
 
-      nlohmann::json& jSettings = APPNATIVE::GetInstance ()->SettingToJSON ();
-
-      jSettings["logger"]["level"] = g_szLogLevels[Level];
+      APPNATIVE::GetInstance ()->Settings ("/logger/level", g_szLogLevels[Level]);
    }
 
    void ToggleInspector ()
@@ -954,12 +952,12 @@ public:
 
    void DeveloperWindow ()
    {
-      nlohmann::json& jSettings = APPNATIVE::GetInstance ()->SettingToJSON ();
+      nlohmann::json jSettings = APPNATIVE::GetInstance ()->Settings ();
       bool bConsole = jSettings["developer"].value ("console", false);
 
       CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_WINDOW, !bConsole ? MF_CHECKED : MF_UNCHECKED);
 
-      jSettings["developer"]["console"] = !bConsole;
+      APPNATIVE::GetInstance ()->Settings ("/developer/console", !bConsole);
    }
 
    void DeveloperGuidesOrbit ()
@@ -968,14 +966,14 @@ public:
 
       m_pSneeze->GetConfig (Config);
 
-      nlohmann::json& jSettings = APPNATIVE::GetInstance ()->SettingToJSON ();
+      nlohmann::json jSettings = APPNATIVE::GetInstance ()->Settings ();
       Config.bGuides_Orbit = jSettings["developer"]["guides"].value ("orbit", false);
 
       Config.bGuides_Orbit = !Config.bGuides_Orbit;
 
       CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_GUIDES_ORBIT, Config.bGuides_Orbit ? MF_CHECKED : MF_UNCHECKED);
 
-      jSettings["developer"]["guides"]["orbit"] = Config.bGuides_Orbit;
+      APPNATIVE::GetInstance ()->Settings ("/developer/guides/orbit", Config.bGuides_Orbit);
 
       m_pSneeze->SetConfig (Config);
    }
@@ -986,14 +984,14 @@ public:
 
       m_pSneeze->GetConfig (Config);
 
-      nlohmann::json& jSettings = APPNATIVE::GetInstance ()->SettingToJSON ();
+      nlohmann::json jSettings = APPNATIVE::GetInstance ()->Settings ();
       Config.bGuides_Body = jSettings["developer"]["guides"].value ("body", false);
 
       Config.bGuides_Body = !Config.bGuides_Body;
 
       CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_GUIDES_BODY, Config.bGuides_Body ? MF_CHECKED : MF_UNCHECKED);
 
-      jSettings["developer"]["guides"]["body"] = Config.bGuides_Body;
+      APPNATIVE::GetInstance ()->Settings ("/developer/guides/body", Config.bGuides_Body);
 
       m_pSneeze->SetConfig (Config);
    }
@@ -1004,14 +1002,14 @@ public:
 
       m_pSneeze->GetConfig (Config);
 
-      nlohmann::json& jSettings = APPNATIVE::GetInstance ()->SettingToJSON ();
+      nlohmann::json jSettings = APPNATIVE::GetInstance ()->Settings ();
       Config.bLabels_Body = jSettings["developer"]["labels"].value ("body", true);
 
       Config.bLabels_Body = !Config.bLabels_Body;
 
       CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_LABELS_BODY, Config.bLabels_Body ? MF_CHECKED : MF_UNCHECKED);
 
-      jSettings["developer"]["labels"]["body"] = Config.bLabels_Body;
+      APPNATIVE::GetInstance ()->Settings ("/developer/labels/body", Config.bLabels_Body);
 
       m_pSneeze->SetConfig (Config);
    }
@@ -1795,6 +1793,36 @@ public:
       }
    }
 
+   // Delete removes the row chosen with the arrow keys from the history and
+   // keeps the selection at the same place; a row merely under the mouse
+   // pointer is not chosen. False leaves the key to the edit box.
+   bool UrlPopupRemove ()
+   {
+      bool bResult = false;
+
+      if (m_bUrlPopupOpen  &&  m_bUrlPopupKeyed  &&  m_nUrlPopupHover >= 0  &&  m_nUrlPopupHover < static_cast<int>(m_asUrlPopup.size ()))
+      {
+         int nHover = m_nUrlPopupHover;
+
+         APPNATIVE::GetInstance ()->UrlHistory_Remove (m_asUrlPopup[nHover]);
+
+         ShowUrlPopup (m_bUrlPopupTyped);
+
+         if (m_bUrlPopupOpen)
+         {
+            int nRows = UrlPopupVisibleRows ();
+
+            m_nUrlPopupHover = nHover < nRows ? nHover : nRows - 1;
+            m_bUrlPopupKeyed = true;
+            InvalidateRect (m_hUrlPopup, NULL, TRUE);
+         }
+
+         bResult = true;
+      }
+
+      return bResult;
+   }
+
    void PaintUrlPopup (HWND hWnd)
    {
       PAINTSTRUCT ps;
@@ -1962,6 +1990,11 @@ public:
          {
             pImpl->UrlPopupKey (-1);
             return 0;
+         }
+         else if (wParam == VK_DELETE)
+         {
+            if (pImpl->UrlPopupRemove ())
+               return 0;
          }
          else if (wParam == VK_ESCAPE)
          {

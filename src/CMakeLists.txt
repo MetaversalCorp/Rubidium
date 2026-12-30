@@ -950,7 +950,9 @@ set_target_properties (RubidiumSetup PROPERTIES OUTPUT_NAME "${PRODUCT_NAME_SETU
 # BoringSSL curl (macOS/Linux) has no OS trust store. Compile Sneeze's
 # generated CA bundle directly into RubidiumSetup (it does not link Sneeze.lib).
 # Windows uses Schannel + the Windows store and needs neither.
+# BoringSSL's headers are for the installer's SHA-256 (Windows uses bcrypt).
 if (NOT WIN32)
+   target_include_directories (RubidiumSetup PRIVATE ${BORINGSSL_INCLUDE})
    target_sources (RubidiumSetup PRIVATE
       "${SNEEZE_BUILD_ROOT}/build/cacert_data.cpp")
    target_compile_definitions (RubidiumSetup PRIVATE RUBIDIUM_SETUP_EMBED_CACERT)

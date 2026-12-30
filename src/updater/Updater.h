@@ -25,7 +25,8 @@ namespace RUBIDIUM
       CHECK_IDLE,
       CHECK_PENDING,
       CHECK_NO_UPDATE,
-      CHECK_UPDATE_AVAILABLE
+      CHECK_UPDATE_AVAILABLE,
+      CHECK_FAILED
    };
 
    class IUPDATER
@@ -40,6 +41,7 @@ namespace RUBIDIUM
 
    public:
       virtual void    onUpdaterAvailable (bool bAvailable)                          = 0;
+      virtual void    onUpdaterFailed    ()                                         = 0;
       virtual ePROMPT onUpdaterPrompt    (std::string& sMsg, std::string& sTitle)   = 0;
    };
 
@@ -54,6 +56,7 @@ namespace RUBIDIUM
       bool CheckForStagedUpdate (const std::string& sCurrentVersion);
       bool IsVersionSkipped () const;
 
+      std::string SkippedVersion () const;
       std::string StagedVersion () const;
       std::string StagedNotes () const;
 
@@ -79,7 +82,6 @@ namespace RUBIDIUM
       void CleanupStaged ();
 
       bool SpawnBackgroundCheck (bool bForce, bool bNotifyNoUpdate);
-      void OnCheckComplete ();
 
       bool Prompt ();
 
@@ -87,10 +89,21 @@ namespace RUBIDIUM
 
       virtual bool Initialize ();
 
-      virtual void RunCheck (const std::string& sCurrentVersion, bool bForce) = 0;
+      // RubidiumSetup's check, called only on the check thread. Check_Open starts
+      // it; Check_Exited is true once it has exited, with bSuccess false when the
+      // check failed (no manifest, or the download did not verify). Neither waits.
+      // Check_Close lets go of it: one still running finishes on its own, and the
+      // next launch finds what it staged.
+      virtual bool Check_Open   (const std::string& sCurrentVersion, const std::string& sSkippedVersion) = 0;
+      virtual bool Check_Exited (bool& bSuccess) = 0;
+      virtual void Check_Close  () = 0;
 
    protected:
       virtual std::string SetupExePath () const = 0;
+
+      // Every derived destructor calls this first: the check thread calls the
+      // derived class.
+      void StopBackgroundCheck ();
 
    private:
       UPDATERCHECK*  m_pUpdaterCheck;
