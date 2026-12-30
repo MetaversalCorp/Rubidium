@@ -15,7 +15,7 @@ alwaysApply: true
 
 **Rubidium** is the metaverse browser application - the single `.exe` the user runs. Analogous to Chromium in the web browser world. It is built on top of the **Sneeze** engine, which provides the rendering, compute, sandboxing, and networking abstractions. Rubidium is responsible for everything the user directly interacts with: the application window, chrome (URL bar, menus, toolbars), and `main()`. All C++ application code lives in `namespace RUBIDIUM`.
 
-The GitHub repository is **public** and licensed under the Apache License 2.0: `LICENSE.md` at the root and the README's "License" section say so. The source headers have not followed: every `.h` / `.cpp` still carries `// Copyright 2026 Metaversal Corporation. All rights reserved.`, not the Apache header Sneeze's files carry. The `NOTICE` file credits Sneeze (Apache 2.0) and SDL3 (zlib).
+The GitHub repository is **public** and licensed under the Apache License 2.0: `LICENSE.md` at the root and the README's "License" section say so. The source, script, CMake, and Docker files carry the same Apache header as Sneeze's, with two exceptions: the four `src/rmlui_sdl/RmlUi_SDL_Platform` and `RmlUi_SDL_Renderer` files are adapted from RmlUi (MIT) and say so, and `scripts/build-moltenvk-universal.sh` has no header because CI hashes it for the MoltenVK cache key, so any edit rebuilds MoltenVK. The `NOTICE` file credits Sneeze (Apache 2.0) and SDL3 (zlib).
 
 ### Derived products
 
@@ -330,7 +330,7 @@ These conventions match Sneeze and carry over from the existing JavaScript codeb
 - **Getter/setter naming: no `Get` prefix, overloaded setters.** Getters drop the `Get` prefix: `NativeWindow()` not `GetNativeWindow()`, `Logger()` not `GetLogger()`, `LogLevel()` not `GetLogLevel()`. Setters use the same name as the getter, overloaded by parameter: `sFontFamily()` (getter) / `sFontFamily(const std::string&)` (setter), `MovementScale()` / `MovementScale(float)`, `LogLevel()` (getter) / `LogLevel(eLOGLEVEL)` (setter). Exception: `GetInstance()` on singletons is kept as-is (it's a factory/accessor, not a property getter).
 - **Single return at end.** One `return` statement, last line of function. No early returns - use inverted guard conditions or wrap the body in `if` blocks to reach a single exit point.
 - **Cross-language invariance.** Class names and algorithms must remain identical across JS and C++ implementations.
-- **Copyright header** on every `.h` and `.cpp` file: `// Copyright 2026 Metaversal Corporation. All rights reserved.` (what every file carries today, though the repository is Apache 2.0; see Overview).
+- **License header** on every new source, script, and CMake file: `Copyright 2026 Metaversal Corporation`, a blank comment line, then the standard Apache 2.0 notice, in `//` or `#` comments. Copy it from any existing file, such as `src/pch.h`. Never write "All rights reserved". Code adapted from another project keeps that project's notice.
 - **Traditional include guards** on every `.h` file: `#ifndef RUBIDIUM_MODULE_FILENAME_H` / `#define RUBIDIUM_MODULE_FILENAME_H` / `#endif`.
 
 ### Dependencies
