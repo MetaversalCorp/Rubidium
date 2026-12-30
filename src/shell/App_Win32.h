@@ -28,6 +28,9 @@ namespace RUBIDIUM
 
       int Run ();
 
+      // The URL this launch opens in place of the homepage. Set before Run ().
+      void Url_Launch (const std::string& sUrl);
+
    private:
       APPNATIVE ();
       ~APPNATIVE ();

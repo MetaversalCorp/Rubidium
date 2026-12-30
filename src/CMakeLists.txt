@@ -1463,6 +1463,20 @@ if (WIN32)
       Delete '$DESKTOP\\\\${PRODUCT_NAME}.lnk'"
    )
 
+   # .msf files open in the product. The NSIS source lives in its own file so
+   # its quotes and backslashes need no escaping through CPack.
+   # NSIS finds an include only by a backslash path, escaped twice for CPack.
+   get_filename_component (_fileassoc_nsh "${CMAKE_CURRENT_SOURCE_DIR}/../pkg/windows/FileAssociation.nsh" ABSOLUTE)
+   string (REPLACE "/" "\\\\\\\\" _fileassoc_nsh "${_fileassoc_nsh}")
+   set (CPACK_NSIS_DEFINES
+      "!define FILEASSOC_PRODUCT '${PRODUCT_NAME}'\n\
+      !define FILEASSOC_COMPANY '${PRODUCT_COMPANY}'\n\
+      !define FILEASSOC_DESCRIPTION '${PRODUCT_DESCRIPTION}'\n\
+      !include '${_fileassoc_nsh}'"
+   )
+   set (CPACK_NSIS_EXTRA_INSTALL_COMMANDS   "!insertmacro FileAssoc_Install")
+   set (CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS "!insertmacro FileAssoc_Uninstall")
+
    set (CPACK_NSIS_MUI_FINISHPAGE_RUN "${PRODUCT_NAME}.exe")
 elseif (APPLE)
    set (CPACK_GENERATOR "DragNDrop")

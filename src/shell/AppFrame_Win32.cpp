@@ -290,7 +290,7 @@ public:
       if (m_hwndSetting)
          SetWindowSubclass (m_hwndSetting, BtnEllipsisSubclassProc, 0, reinterpret_cast<DWORD_PTR>(this));
 
-      FrameTabAdd ();
+      FrameTabAdd (m_sUrl_Launch);
 
       int nIconSize = WINUTILS::ScaleDpi (m_hWnd, 16);
       m_hTabIcon = (HICON)LoadImageW (m_hInst, MAKEINTRESOURCEW (IDI_TAB_ICON), IMAGE_ICON, nIconSize, nIconSize, LR_DEFAULTCOLOR);
@@ -338,6 +338,26 @@ public:
 
    void ProcessInput ()
    {
+      if (!m_asUrl_Pending.empty ())
+      {
+         std::vector<std::string> asUrl;
+
+         asUrl.swap (m_asUrl_Pending);
+
+         for (const std::string& sUrl : asUrl)
+         {
+            if (m_nTabCount < TAB_MAX_COUNT)
+               FrameTabAdd (sUrl);
+            else if (m_nTabIx_Active >= 0)
+            {
+               Navigate (sUrl);
+               m_pAppFrameTab[m_nTabIx_Active]->UpdateUrl (m_hEdit);
+            }
+         }
+
+         InvalidateRect (m_hWnd, nullptr, FALSE);
+      }
+
       if (m_nTabIx_Active >= 0 && m_nTabCount > 0)
          m_pAppFrameTab[m_nTabIx_Active]->ProcessInput ();
 
@@ -722,7 +742,7 @@ public:
       }
    }
 
-   void FrameTabAdd ()
+   void FrameTabAdd (const std::string& sUrl = "")
    {
       RECT rcClient, rcTitlebar;
 
@@ -733,7 +753,7 @@ public:
          rcTitlebar = GetTitleBarRect (m_hWnd);
          GetClientRect (m_hWnd, &rcClient);
 
-         m_pAppFrameTab[m_nTabCount]->Init (m_hWnd, 0, GetContentTop (), (rcClient.right - rcClient.left), (rcClient.bottom - rcClient.top) - GetContentTop (), m_eSession);
+         m_pAppFrameTab[m_nTabCount]->Init (m_hWnd, 0, GetContentTop (), (rcClient.right - rcClient.left), (rcClient.bottom - rcClient.top) - GetContentTop (), m_eSession, sUrl);
 
          FrameTabActive (m_nTabCount++, true);
       }
@@ -1651,6 +1671,49 @@ public:
       }
    }
 
+   LRESULT onLaunch (bool& bDefWndProc)
+   {
+      if (IsIconic (m_hWnd))
+         ShowWindow (m_hWnd, SW_RESTORE);
+
+      SetForegroundWindow (m_hWnd);
+
+      bDefWndProc = false;
+
+      return 0;
+   }
+
+   // Any process on the desktop can send this, so only the form FileUrl
+   // produces is taken. The tab opens from ProcessInput, outside the
+   // sender's wait and outside any nested message loop.
+   LRESULT onCopyData (bool& bDefWndProc, LPARAM lParam)
+   {
+      LRESULT               lResult         = FALSE;
+      const COPYDATASTRUCT* pCopyDataStruct = reinterpret_cast<const COPYDATASTRUCT*> (lParam);
+
+      if (pCopyDataStruct  &&  pCopyDataStruct->dwData == COPYDATA_LAUNCH)
+      {
+         bDefWndProc = false;
+
+         if (pCopyDataStruct->lpData  &&  pCopyDataStruct->cbData > 0)
+         {
+            std::string sUrl (static_cast<const char*> (pCopyDataStruct->lpData), pCopyDataStruct->cbData);
+
+            if (WINUTILS::IsFileUrl (sUrl))
+            {
+               m_asUrl_Pending.push_back (sUrl);
+
+               onLaunch (bDefWndProc);
+               PostMessageA (m_hWnd, WM_NULL, 0, 0);
+
+               lResult = TRUE;
+            }
+         }
+      }
+
+      return lResult;
+   }
+
    LRESULT onUrlSubmit (bool& bDefWndProc, WPARAM wParam, LPARAM lParam)
    {
       LRESULT     lResult = 0;
@@ -2059,6 +2122,8 @@ public:
    SETTINGS_RML*                 m_pSettingsRml;
 
    SNEEZE::CONTEXT::eSESSION     m_eSession;
+   std::string                   m_sUrl_Launch;
+   std::vector<std::string>      m_asUrl_Pending;  // URLs later launches handed over, opened on the next ProcessInput
 };
 
 /*******************************************************************************************************************************
@@ -2074,6 +2139,11 @@ APPFRAME_NATIVE::APPFRAME_NATIVE (IAPPWINDOW* pController, SNEEZE::ENGINE* pSnee
 APPFRAME_NATIVE::~APPFRAME_NATIVE ()
 {
    delete m_pImpl;
+}
+
+void APPFRAME_NATIVE::Url_Launch (const std::string& sUrl)
+{
+   m_pImpl->m_sUrl_Launch = sUrl;
 }
 
 void* APPFRAME_NATIVE::Init (APPFRAME* pAppFrame_From, SNEEZE::CONTEXT::eSESSION eSession)
@@ -2167,6 +2237,8 @@ LRESULT CALLBACK APPFRAME_NATIVE::WndProc (HWND hWnd, UINT message, WPARAM wPara
       case WM_ERASEBKGND:           lResult = pImpl->onEraseBkgnd      (bDefWndProc, wParam, lParam);         break;
 
       case WM_URL_SUBMIT:           lResult = pImpl->onUrlSubmit (bDefWndProc, wParam, lParam);               break;
+      case WM_LAUNCH:               lResult = pImpl->onLaunch    (bDefWndProc);                               break;
+      case WM_COPYDATA:             lResult = pImpl->onCopyData  (bDefWndProc, lParam);                      break;
 
       case WM_SETCURSOR:
          SetCursor (LoadCursor (NULL, IDC_ARROW));

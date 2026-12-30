@@ -32,6 +32,9 @@ namespace RUBIDIUM
       void* NativeWindow () const                                    override;
       void* Init (APPFRAME* pAppFrame_From, SNEEZE::CONTEXT::eSESSION eSession = SNEEZE::CONTEXT::kSESSION_PERSISTENT) override;
 
+      // The URL the first tab opens in place of the homepage. Set before Init ().
+      void  Url_Launch (const std::string& sUrl);
+
       static LRESULT CALLBACK WndProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam);
 
    private:

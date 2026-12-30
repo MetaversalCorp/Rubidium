@@ -30,7 +30,7 @@ namespace RUBIDIUM
       APPFRAMETAB_NATIVE (HINSTANCE hInst, LOGGER* pLogger, SNEEZE::ENGINE* pSneeze, std::wstring wsTitle);
       ~APPFRAMETAB_NATIVE ();
 
-      bool Init (HWND hwndParent, int nX, int nY, int nWidth, int nHeight, SNEEZE::CONTEXT::eSESSION eSession);
+      bool Init (HWND hwndParent, int nX, int nY, int nWidth, int nHeight, SNEEZE::CONTEXT::eSESSION eSession, const std::string& sUrl = "");
 
       void NotifyChildReady (HWND hwndParent, bool bRaiseToTop = false);
       void Resize (HWND hwndParent);
