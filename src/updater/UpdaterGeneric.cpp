@@ -20,38 +20,81 @@
 
 #if defined(__APPLE__) && !defined(RUBIDIUM_IOS)
 #include <mach-o/dyld.h>
-#elif !defined(_WIN32) && !defined(__ANDROID__) && !defined(RUBIDIUM_IOS)
-#include <unistd.h>
 #endif
+
+#include <sys/wait.h>
+#include <unistd.h>
 
 namespace fs = std::filesystem;
 
 using namespace RUBIDIUM;
 
 UPDATER_NATIVE::UPDATER_NATIVE (IUPDATER* pNotify) :
-   UPDATER (pNotify)
+   UPDATER (pNotify),
+   m_nPid (-1)
 {
 }
 
 UPDATER_NATIVE::~UPDATER_NATIVE ()
 {
+   StopBackgroundCheck ();
 }
 
-void UPDATER_NATIVE::RunCheck (const std::string& sCurrentVersion, bool bForce)
+bool UPDATER_NATIVE::Check_Open (const std::string& sCurrentVersion, const std::string& sSkippedVersion)
 {
    std::string sExe = SetupExePath ();
-   if (sExe.empty ())
-      return;
 
-   std::string sCmd = "\"" + sExe + "\" --check " + sCurrentVersion;
-   if (bForce)
-      sCmd += " --force";
+   if (!sExe.empty ())
+   {
+      std::vector<char*> apArg;
+      std::string        sCheck   = "--check";
+      std::string        sVersion = sCurrentVersion;
+      std::string        sSkip    = "--skip";
+      std::string        sSkipped = sSkippedVersion;
 
-   // Run synchronously (no trailing '&'). RunCheck executes on the updater
-   // worker thread, and the poller inspects Updates.json immediately after
-   // this returns -- so we must wait for RubidiumSetup to finish writing the
-   // staged entry, mirroring the Win32 WaitForSingleObject behavior.
-   std::system (sCmd.c_str ());
+      apArg.push_back (&sExe[0]);
+      apArg.push_back (&sCheck[0]);
+      apArg.push_back (&sVersion[0]);
+
+      if (!sSkipped.empty ())
+      {
+         apArg.push_back (&sSkip[0]);
+         apArg.push_back (&sSkipped[0]);
+      }
+
+      apArg.push_back (nullptr);
+
+      m_nPid = fork ();
+
+      // The child of a threaded process may only make async-signal-safe calls.
+      // Its own session keeps a check that outlives the app clear of the
+      // terminal the app was started from.
+      if (m_nPid == 0)
+      {
+         setsid ();
+         execv (apArg[0], apArg.data ());
+         _exit (127);
+      }
+   }
+
+   return m_nPid > 0;
+}
+
+bool UPDATER_NATIVE::Check_Exited (bool& bSuccess)
+{
+   int   nStatus = 0;
+   pid_t nPid    = waitpid (m_nPid, &nStatus, WNOHANG);
+   bool  bResult = (nPid != 0);
+
+   if (bResult)
+      bSuccess = (nPid == m_nPid  &&  WIFEXITED (nStatus)  &&  WEXITSTATUS (nStatus) == 0);
+
+   return bResult;
+}
+
+void UPDATER_NATIVE::Check_Close ()
+{
+   m_nPid = -1;
 }
 
 std::string UPDATER_NATIVE::SetupExePath () const

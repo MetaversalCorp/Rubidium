@@ -245,7 +245,7 @@ public:
                if (RegisterClassExW (&WndClassExW) != 0)
                {
                   int nLevel;
-                  nlohmann::json& jSettings = m_pApp->SettingToJSON ();
+                  nlohmann::json jSettings = m_pApp->Settings ();
 
                   std::string sLevel = jSettings["logger"]["level"];
                   for (nLevel = 0; nLevel < LOGGER::kLOGLEVEL_COUNT && sLevel.compare (g_szLogLevels[nLevel]) != 0; nLevel++);
@@ -332,7 +332,7 @@ public:
       }
       else
       {
-         nlohmann::json& jSettings = m_pApp->SettingToJSON ();
+         nlohmann::json jSettings = m_pApp->Settings ();
 
          nX           = jSettings["window"].value ("x", 100);
          nY           = jSettings["window"].value ("y", 100);
@@ -358,14 +358,9 @@ public:
 
          if (GetWindowPlacement (hWnd, &WindowPlacement))
          {
-            nlohmann::json& jSettings = m_pApp->SettingToJSON ();
             RECT Rect = WindowPlacement.rcNormalPosition;
 
-            jSettings["window"]["x"] = Rect.left;
-            jSettings["window"]["y"] = Rect.top;
-            jSettings["window"]["width"] = Rect.right - Rect.left;
-            jSettings["window"]["height"] = Rect.bottom - Rect.top;
-            jSettings["window"]["maximized"] = (WindowPlacement.showCmd == SW_SHOWMAXIMIZED);
+            m_pApp->Settings ("/window", { {"x", Rect.left}, {"y", Rect.top}, {"width", Rect.right - Rect.left}, {"height", Rect.bottom - Rect.top}, {"maximized", WindowPlacement.showCmd == SW_SHOWMAXIMIZED} });
          }
 
          PostQuitMessage (0);
@@ -415,6 +410,13 @@ public:
 
          Window_OnExit ();
       }
+   }
+
+   void onUpdaterFailed () override
+   {
+      HWND hWndParent = m_pAppFrame_Active ? (HWND)m_pAppFrame_Active->NativeWindow () : HWND_DESKTOP;
+
+      MessageBoxA (hWndParent, "Could not check for updates. Please try again later.", PRODUCT_NAME, MB_OK | MB_ICONWARNING);
    }
 
    IUPDATER::ePROMPT onUpdaterPrompt (std::string& sMsg, std::string& sTitle) override

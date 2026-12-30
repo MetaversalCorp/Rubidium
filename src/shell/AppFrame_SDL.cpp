@@ -558,8 +558,7 @@ void APPFRAME_SDL::Chrome_OnSetLogLevel (int nLevel)
 
       m_pLogger->LogLevel (eLevel);
 
-      nlohmann::json& jSettings = APPNATIVE::GetInstance ()->SettingToJSON ();
-      jSettings["logger"]["level"] = s_szLogLevels[nLevel];
+      APPNATIVE::GetInstance ()->Settings ("/logger/level", s_szLogLevels[nLevel]);
    }
 }
 

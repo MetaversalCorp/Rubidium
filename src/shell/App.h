@@ -68,12 +68,15 @@ namespace RUBIDIUM
       // the main loop repaint them once the callback unwinds.
       static bool InWindowFilter ();
 
-      nlohmann::json& SettingToJSON ();
-
-      // Flush the in-memory settings to settings.json immediately. Called at
-      // exit (~APP) and after mutations that must survive an abnormal
-      // termination (e.g. URL history), so a crash / hard kill can't lose them.
-      void SaveSettings () const;
+      // === Settings (settings.json)
+      //
+      // Settings () returns a copy of the whole document. Settings (sPath,
+      // jValue) sets the value at a JSON pointer ("/developer/guides/orbit")
+      // and writes settings.json before it returns, so no change waits for a
+      // clean exit; setting a value it already holds writes nothing. Any
+      // thread may call either.
+      nlohmann::json Settings () const;
+      void           Settings (const std::string& sPath, const nlohmann::json& jValue);
 
       // === URL history (persisted under "url_history" in settings.json,
       //     unique, most-recent first, capped at 250). Shared by every chrome's
@@ -83,6 +86,7 @@ namespace RUBIDIUM
       std::vector<std::string> UrlHistory ()     const;
       std::vector<std::string> UrlHistory_Match (const std::string& sQuery) const;
       void                     UrlHistory_Add (const std::string& sUrl);
+      void                     UrlHistory_Remove (const std::string& sUrl);
 
       // === Movement speed (WASD travel distance)
       //
@@ -125,6 +129,7 @@ namespace RUBIDIUM
       void DestroyUpdater ();
       void CheckForUpdate ();
       void ApplyUpdate ();
+      void SkipUpdate ();
 
       // Shown once after an update: if RubidiumSetup staged release notes for the
       // running build, display a modal "Release Notes" popup (owned by pOwner, the
@@ -147,6 +152,11 @@ namespace RUBIDIUM
    private:
       bool PresentReleaseNotes (const std::string& sVersion, const std::string& sNotes, void* pOwner, bool bMarkSeen);
 
+      // Writes m_jSettings to settings.json through a temporary file renamed
+      // over it, so a crash mid-write never leaves a truncated file. The
+      // caller holds m_mxSettings.
+      void Settings_Save () const;
+
       // Set only while SDLWindow_Filter (the SDL event watch) is dispatching --
       // see InWindowFilter (). Static: the watch is a single app-wide callback.
       static bool s_bInWindowFilter;
@@ -159,7 +169,7 @@ namespace RUBIDIUM
    protected:
       // The LOGGER depends on the ILOGGER backend, so it must be torn down
       // first. DestroyLogger() deletes m_pLogger, then m_pILogger (the backend
-      // APP was given), and is idempotent; ~APP calls it after saving settings.
+      // APP was given), and is idempotent; ~APP calls it.
       void DestroyLogger ();
 
       std::string          m_sHomePath;
@@ -170,6 +180,7 @@ namespace RUBIDIUM
    private:
       std::string          m_sFontFamily;
       nlohmann::json       m_jSettings;
+      mutable std::mutex   m_mxSettings;
       LOGGER*              m_pLogger;
       std::unordered_map<SDL_WindowID, ISDLWINDOW*> m_mapSDLWindow;
 

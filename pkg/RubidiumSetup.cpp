@@ -33,7 +33,10 @@
 #pragma comment(lib, "bcrypt.lib")
 #pragma comment(lib, "comctl32.lib")
 #else
+#include <fcntl.h>
+#include <sys/file.h>
 #include <unistd.h>
+#include <openssl/sha.h>
 #endif
 
 #ifdef __APPLE__
@@ -84,7 +87,7 @@ static int  CompareVersions (const std::string& sA, const std::string& sB);
 static bool LaunchInstaller (const std::string& sInstallerPath);
 
 static int RunFreshInstall ();
-static int RunCheck (const std::string& sCurrentVersion, bool bForce);
+static int RunCheck (const std::string& sCurrentVersion, const std::string& sSkippedVersion);
 static int RunApply ();
 
 // ---------------------------------------------------------------------------
@@ -622,9 +625,29 @@ static bool VerifySha256 (const std::string& sFilePath, const std::string& sExpe
    if (hHash)  BCryptDestroyHash (hHash);
    if (hAlg)   BCryptCloseAlgorithmProvider (hAlg, 0);
 #else
-   (void) sFilePath;
-   (void) sExpectedHash;
-   bOk = true;
+   SHA256_CTX    Ctx;
+   std::ifstream fIn (sFilePath, std::ios::binary);
+
+   if (fIn.is_open ()  &&  SHA256_Init (&Ctx) == 1)
+   {
+      char aBuffer[8192];
+      while (fIn.read (aBuffer, sizeof (aBuffer))  ||  fIn.gcount () > 0)
+      {
+         SHA256_Update (&Ctx, aBuffer, static_cast<size_t> (fIn.gcount ()));
+         if (fIn.eof ()) break;
+      }
+
+      unsigned char aDigest[SHA256_DIGEST_LENGTH];
+
+      if (SHA256_Final (aDigest, &Ctx) == 1)
+      {
+         char szHex[SHA256_DIGEST_LENGTH * 2 + 1] = {};
+         for (int i = 0; i < SHA256_DIGEST_LENGTH; i++)
+            std::snprintf (szHex + i * 2, 3, "%02x", aDigest[i]);
+
+         bOk = (sExpectedHash == szHex);
+      }
+   }
 #endif
 
    return bOk;
@@ -1053,130 +1076,161 @@ static int RunFreshInstall ()
    return nExitCode;
 }
 
+// A check outlives an app that closes during it, so the next launch's check can
+// find it still running. It waits here for that one to finish; the lock goes
+// when this process exits.
+static void WaitForOtherCheck ()
+{
+#ifdef _WIN32
+   HANDLE hMutex = CreateMutexA (nullptr, FALSE, PRODUCT_NAME_SETUP "_Check");
+
+   if (hMutex != nullptr)
+      WaitForSingleObject (hMutex, INFINITE);
+#else
+   int nFile = open ((GetUpdatesDir () + "/check.lock").c_str (), O_CREAT | O_RDWR | O_CLOEXEC, 0644);
+
+   if (nFile >= 0)
+      flock (nFile, LOCK_EX);
+#endif
+}
+
 // ---------------------------------------------------------------------------
-// Mode: Check (--check VERSION [--force])
+// Mode: Check (--check VERSION [--skip VERSION])
+//
+// Exits 0 when the check completed, 1 when it failed. Only a completed check
+// stamps last_check, which is how the app knows the result is this check's.
 // ---------------------------------------------------------------------------
 
-static int RunCheck (const std::string& sCurrentVersion, bool bForce)
+static int RunCheck (const std::string& sCurrentVersion, const std::string& sSkippedVersion)
 {
    int nExitCode = 0;
 
-   Log ("check: current=%s force=%d", sCurrentVersion.c_str (), bForce);
+   WaitForOtherCheck ();
 
-   nlohmann::json jUpdates = LoadUpdatesJson ();
+   Log ("check: current=%s skipped=%s", sCurrentVersion.c_str (), sSkippedVersion.c_str ());
 
-   bool bShouldCheck = bForce;
-   if (!bForce)
+   curl_global_init (CURL_GLOBAL_DEFAULT);
+
+   std::string sManifestUrl = std::string (PRODUCT_CDN_URL) + "manifest.json";
+   std::string sPlatform    = RUBIDIUM_PLATFORM;
+   Log ("check: manifest url=%s", sManifestUrl.c_str ());
+
+   std::string sManifestJson;
+   bool bOk = FetchManifest (sManifestUrl, sManifestJson)  &&  nlohmann::json::accept (sManifestJson);
+
+   if (!bOk)
    {
-      int64_t tmLastCheck = jUpdates.value ("last_check", (int64_t)0);
-      auto tpNow = std::chrono::system_clock::now ();
-      int64_t tmNow = std::chrono::duration_cast<std::chrono::seconds> (
-         tpNow.time_since_epoch ()).count ();
-
-      bShouldCheck = ((tmNow - tmLastCheck) >= 24 * 60 * 60);
+      nExitCode = 1;
+      Log ("check: manifest fetch failed");
    }
 
-   if (bShouldCheck)
+   std::string sVersion;
+   std::string sDownloadUrl;
+   std::string sSha256;
+   std::string sNotes;
+   std::string sDestPath;
+
+   if (bOk)
    {
-      curl_global_init (CURL_GLOBAL_DEFAULT);
+      bOk = ParseManifest (sManifestJson, sPlatform, sVersion, sDownloadUrl, sSha256, sNotes);
+   }
 
-      std::string sManifestUrl = std::string (PRODUCT_CDN_URL) + "manifest.json";
-      std::string sPlatform    = RUBIDIUM_PLATFORM;
-      Log ("check: manifest url=%s", sManifestUrl.c_str ());
+   if (bOk)
+   {
+      int nCmp = CompareVersions (sVersion, sCurrentVersion);
+      bOk = nCmp > 0;
+   }
 
-      std::string sManifestJson;
-      bool bOk = FetchManifest (sManifestUrl, sManifestJson);
+   if (bOk  &&  sVersion == sSkippedVersion)
+   {
+      bOk = false;
+      Log ("check: %s was skipped by the user", sVersion.c_str ());
+   }
 
+   bool bAvailable = bOk;
+
+   if (bAvailable)
+   {
+      Log ("check: update available %s -> %s", sCurrentVersion.c_str (), sVersion.c_str ());
+
+      std::string sFilename;
+      size_t nLastSlash = sDownloadUrl.rfind ('/');
+      if (nLastSlash != std::string::npos)
+         sFilename = sDownloadUrl.substr (nLastSlash + 1);
+      else
+         sFilename = std::string (PRODUCT_NAME) + "-update.exe";
+
+      sDestPath = GetUpdatesDir () + "/" + sFilename;
+
+      nlohmann::json jStaged = LoadUpdatesJson ().value ("staged", nlohmann::json::object ());
+
+      if (jStaged.value ("version", "") == sVersion  &&  jStaged.value ("installer", "") == sDestPath  &&  !sSha256.empty ()  &&  VerifySha256 (sDestPath, sSha256))
       {
-         auto tpNow = std::chrono::system_clock::now ();
-         jUpdates["last_check"] = std::chrono::duration_cast<std::chrono::seconds> (
-            tpNow.time_since_epoch ()).count ();
-         SaveUpdatesJson (jUpdates);
+         Log ("check: %s is already downloaded", sVersion.c_str ());
       }
-
-      std::string sVersion;
-      std::string sDownloadUrl;
-      std::string sSha256;
-      std::string sNotes;
-
-      if (bOk)
+      else
       {
-         bOk = ParseManifest (sManifestJson, sPlatform, sVersion, sDownloadUrl, sSha256, sNotes);
-      }
-
-      if (bOk)
-      {
-         int nCmp = CompareVersions (sVersion, sCurrentVersion);
-         bOk = nCmp > 0;
-      }
-
-      if (bOk)
-      {
-         Log ("check: update available %s -> %s", sCurrentVersion.c_str (), sVersion.c_str ());
-
-         std::string sUpdatesDir = GetUpdatesDir ();
-         std::string sFilename;
-         size_t nLastSlash = sDownloadUrl.rfind ('/');
-         if (nLastSlash != std::string::npos)
-            sFilename = sDownloadUrl.substr (nLastSlash + 1);
-         else
-            sFilename = std::string (PRODUCT_NAME) + "-update.exe";
-
-         std::string sDestPath = sUpdatesDir + "/" + sFilename;
-
          bOk = DownloadFile (sDownloadUrl, sDestPath, false);
 
          if (bOk  &&  !sSha256.empty ())
             bOk = VerifySha256 (sDestPath, sSha256);
-
-         if (bOk)
-         {
-            auto tpNow = std::chrono::system_clock::now ();
-
-            time_t tmRaw = std::chrono::system_clock::to_time_t (tpNow);
-            struct tm tmLocal = {};
-   #ifdef _WIN32
-            gmtime_s (&tmLocal, &tmRaw);
-   #else
-            gmtime_r (&tmRaw, &tmLocal);
-   #endif
-
-            char szDate[32] = {};
-            std::sprintf (szDate, "%04d-%02d-%02d",
-               tmLocal.tm_year + 1900, tmLocal.tm_mon + 1, tmLocal.tm_mday);
-
-            jUpdates["staged"] = {
-               {"version",   sVersion},
-               {"installer", sDestPath},
-               {"sha256",    sSha256},
-               {"notes",     sNotes},
-               {"date",      std::string (szDate)}
-            };
-            SaveUpdatesJson (jUpdates);
-            Log ("check: staged %s", sVersion.c_str ());
-         }
-         else
-         {
-            fs::remove (sDestPath);
-            Log ("check: download/verify failed for %s", sVersion.c_str ());
-         }
       }
-      else if (!bOk  &&  sManifestJson.empty ())
-      {
-         Log ("check: manifest fetch failed!!!");
-      }
-      else
-      {
-         Log ("check: up to date");
-      }
-
-      curl_global_cleanup ();
-
-   } // if (bShouldCheck)
-   else
-   {
-      Log ("check: skipped (within 24h interval)");
    }
+   else if (nExitCode == 0)
+   {
+      Log ("check: up to date");
+   }
+
+   // Read only now: the app may have removed entries while this was running.
+   nlohmann::json jUpdates = LoadUpdatesJson ();
+
+   if (bAvailable  &&  bOk)
+   {
+      auto tpNow = std::chrono::system_clock::now ();
+
+      time_t tmRaw = std::chrono::system_clock::to_time_t (tpNow);
+      struct tm tmLocal = {};
+#ifdef _WIN32
+      gmtime_s (&tmLocal, &tmRaw);
+#else
+      gmtime_r (&tmRaw, &tmLocal);
+#endif
+
+      char szDate[32] = {};
+      std::sprintf (szDate, "%04d-%02d-%02d",
+         tmLocal.tm_year + 1900, tmLocal.tm_mon + 1, tmLocal.tm_mday);
+
+      jUpdates["staged"] = {
+         {"version",   sVersion},
+         {"installer", sDestPath},
+         {"sha256",    sSha256},
+         {"notes",     sNotes},
+         {"date",      std::string (szDate)}
+      };
+      Log ("check: staged %s", sVersion.c_str ());
+   }
+   else if (bAvailable)
+   {
+      nExitCode = 1;
+      fs::remove (sDestPath);
+
+      // The download overwrote any installer already staged at this path.
+      if (jUpdates.contains ("staged")  &&  jUpdates["staged"].value ("installer", "") == sDestPath)
+         jUpdates.erase ("staged");
+
+      Log ("check: download/verify failed for %s", sVersion.c_str ());
+   }
+
+   if (nExitCode == 0)
+   {
+      auto tpNow = std::chrono::system_clock::now ();
+      jUpdates["last_check"] = std::chrono::duration_cast<std::chrono::seconds> (tpNow.time_since_epoch ()).count ();
+   }
+
+   SaveUpdatesJson (jUpdates);
+
+   curl_global_cleanup ();
+
    return nExitCode;
 }
 
@@ -1292,13 +1346,13 @@ int main (int nArgc, char* aArgv[])
    if (aArgs.size () >= 2  &&  aArgs[1] == "--check")
    {
       std::string sCurrentVersion = (aArgs.size () >= 3) ? aArgs[2] : "0.0.0";
-      bool bForce = false;
+      std::string sSkippedVersion;
       for (size_t i = 3; i < aArgs.size (); i++)
       {
-         if (aArgs[i] == "--force")
-            bForce = true;
+         if (aArgs[i] == "--skip"  &&  i + 1 < aArgs.size ())
+            sSkippedVersion = aArgs[++i];
       }
-      nExitCode = RunCheck (sCurrentVersion, bForce);
+      nExitCode = RunCheck (sCurrentVersion, sSkippedVersion);
    }
    else if (aArgs.size () >= 2  &&  aArgs[1] == "--apply")
    {

@@ -134,8 +134,6 @@ APP::APP (std::string sHomePath, ILOGGER* pILogger) :
 
 APP::~APP () 
 { 
-   SaveSettings ();
-
    DestroyLogger ();
 
    // Fallback: ApplyUpdate() spawns while m_pUpdater is still alive. If the
@@ -157,18 +155,49 @@ void APP::DestroyLogger ()
    m_pILogger = nullptr;
 }
 
-nlohmann::json& APP::SettingToJSON ()
+nlohmann::json APP::Settings () const
 {
+   std::lock_guard<std::mutex> guard (m_mxSettings);
+
    return m_jSettings;
 }
 
-void APP::SaveSettings () const
+void APP::Settings (const std::string& sPath, const nlohmann::json& jValue)
 {
-   std::string   sSettingsPath = m_sHomePath + "/settings.json";
-   std::ofstream fOut (sSettingsPath);
+   std::lock_guard<std::mutex> guard (m_mxSettings);
 
-   if (fOut.is_open ())
-      fOut << m_jSettings.dump (3) << "\n";
+   nlohmann::json& jSetting = m_jSettings[nlohmann::json::json_pointer (sPath)];
+
+   if (jSetting != jValue)
+   {
+      jSetting = jValue;
+
+      Settings_Save ();
+   }
+}
+
+void APP::Settings_Save () const
+{
+   std::string     sPathname      = m_sHomePath + "/settings.json";
+   std::string     sPathname_Temp = sPathname + ".temp";
+   std::ofstream   file (sPathname_Temp, std::ios::trunc);
+   std::error_code ec;
+   bool            bSaved = false;
+
+   if (file.is_open ())
+   {
+      file << m_jSettings.dump (3, ' ', false, nlohmann::json::error_handler_t::replace) << "\n";
+      file.close ();
+
+      if (!file.fail ())
+      {
+         std::filesystem::rename (sPathname_Temp, sPathname, ec);
+         bSaved = !ec;
+      }
+   }
+
+   if (!bSaved  &&  m_pLogger)
+      m_pLogger->Log (LOGGER::kLOGLEVEL_Warning, "App", "Could not write " + sPathname);
 }
 
 // Maximum number of address-bar history entries retained in settings.json.
@@ -176,7 +205,8 @@ static const size_t kURL_HISTORY_MAX = 250;
 
 std::vector<std::string> APP::UrlHistory () const
 {
-   std::vector<std::string> asUrl;
+   std::lock_guard<std::mutex> guard (m_mxSettings);
+   std::vector<std::string>    asUrl;
 
    auto it = m_jSettings.find ("url_history");
 
@@ -229,7 +259,8 @@ void APP::UrlHistory_Add (const std::string& sUrl)
 
    if (nFirst != std::string::npos)
    {
-      std::string sTrimmed = sUrl.substr (nFirst, nLast - nFirst + 1);
+      std::lock_guard<std::mutex> guard (m_mxSettings);
+      std::string                 sTrimmed = sUrl.substr (nFirst, nLast - nFirst + 1);
 
       nlohmann::json& jHistory = m_jSettings["url_history"];
 
@@ -250,16 +281,37 @@ void APP::UrlHistory_Add (const std::string& sUrl)
       while (jHistory.size () > kURL_HISTORY_MAX)
          jHistory.erase (jHistory.end () - 1);
 
-      // Persist right away so visited URLs survive even if the process is
-      // killed or crashes before ~APP runs (the historical reason the macOS
-      // dropdown came up empty across sessions).
-      SaveSettings ();
+      Settings_Save ();
+   }
+}
+
+void APP::UrlHistory_Remove (const std::string& sUrl)
+{
+   std::lock_guard<std::mutex> guard (m_mxSettings);
+
+   auto it = m_jSettings.find ("url_history");
+
+   if (it != m_jSettings.end ()  &&  it->is_array ())
+   {
+      size_t nSize = it->size ();
+
+      for (auto itEntry = it->begin (); itEntry != it->end (); )
+      {
+         if (itEntry->is_string ()  &&  itEntry->get<std::string> () == sUrl)
+            itEntry = it->erase (itEntry);
+         else
+            ++itEntry;
+      }
+
+      if (it->size () != nSize)
+         Settings_Save ();
    }
 }
 
 float APP::MovementScale () const
 {
-   float fScale = kMovementScaleDefault;
+   std::lock_guard<std::mutex> guard (m_mxSettings);
+   float                       fScale = kMovementScaleDefault;
 
    auto it = m_jSettings.find ("movement");
 
@@ -276,7 +328,7 @@ float APP::MovementScale () const
 
 void APP::MovementScale (float fScale)
 {
-   m_jSettings["movement"] = { { "scale", std::clamp (fScale, kMovementScaleMin, kMovementScaleMax) } };
+   Settings ("/movement/scale", std::clamp (fScale, kMovementScaleMin, kMovementScaleMax));
 }
 
 static void User_Default_Read (const nlohmann::json& jDefault, const char* pszKey, bool& bValue, float& fValue)
@@ -291,6 +343,7 @@ static void User_Default_Read (const nlohmann::json& jDefault, const char* pszKe
 
 SNEEZE::ENGINE::USER_DEFAULT APP::User_Default () const
 {
+   std::lock_guard<std::mutex>  guard (m_mxSettings);
    SNEEZE::ENGINE::USER_DEFAULT Default;
 
    auto it = m_jSettings.find ("defaults");
@@ -317,9 +370,7 @@ void APP::User_Default (const SNEEZE::ENGINE::USER_DEFAULT& Default)
    if (Default.bTimeScale)    jDefault["timescale"]    = Default.fTimeScale;
    if (Default.bTrailLength)  jDefault["trail_length"] = Default.fTrailLength;
 
-   m_jSettings["defaults"] = jDefault;
-
-   SaveSettings ();
+   Settings ("/defaults", jDefault);
 }
 
 std::string const & APP::sFontFamily () const &
@@ -571,6 +622,14 @@ void APP::CheckForUpdate ()
    if (m_pUpdater)
    {
       m_pUpdater->SpawnBackgroundCheck (true, true);
+   }
+}
+
+void APP::SkipUpdate ()
+{
+   if (m_pUpdater)
+   {
+      m_pUpdater->SkipVersion ();
    }
 }
 

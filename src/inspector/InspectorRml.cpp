@@ -224,12 +224,7 @@ R"rml(
 
    static void OnGeometryChanged (int nX, int nY, int nWidth, int nHeight, bool bMaximized, void* pUserData)
    {
-      auto& jSettings = APPNATIVE::GetInstance ()->SettingToJSON ();
-      jSettings["inspector_rml"]["x"]         = nX;
-      jSettings["inspector_rml"]["y"]         = nY;
-      jSettings["inspector_rml"]["width"]     = nWidth;
-      jSettings["inspector_rml"]["height"]    = nHeight;
-      jSettings["inspector_rml"]["maximized"] = bMaximized;
+      APPNATIVE::GetInstance ()->Settings ("/inspector_rml", { {"x", nX}, {"y", nY}, {"width", nWidth}, {"height", nHeight}, {"maximized", bMaximized} });
    }
 
    static void OnVisibilityChanged (bool bVisible, void* pUserData)
@@ -247,7 +242,7 @@ R"rml(
       bool bResult = false;
       size_t nPos;
 
-      auto& jInsp = APPNATIVE::GetInstance ()->SettingToJSON ()["inspector_rml"];
+      nlohmann::json jInsp = APPNATIVE::GetInstance ()->Settings ()["inspector_rml"];
       int nWidth  = jInsp.value ("width",  1280);
       int nHeight = jInsp.value ("height", 720);
 

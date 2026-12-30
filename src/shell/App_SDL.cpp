@@ -903,7 +903,7 @@ public:
       int nResult = 0;
 
       int nLevel;
-      nlohmann::json& jSettings = m_pApp->SettingToJSON ();
+      nlohmann::json jSettings = m_pApp->Settings ();
 
       std::string sLevel = jSettings["logger"]["level"];
       for (nLevel = 0; nLevel < LOGGER::kLOGLEVEL_COUNT && sLevel.compare (g_szLogLevels[nLevel]) != 0; nLevel++);
@@ -1012,6 +1012,11 @@ public:
       m_nPendingUpdate.store (bAvailable ? 1 : 2);
    }
 
+   void onUpdaterFailed () override
+   {
+      m_nPendingUpdate.store (3);
+   }
+
    void ProcessPendingUpdate ()
    {
       int nPending = m_nPendingUpdate.exchange (0);
@@ -1031,7 +1036,8 @@ public:
          }
          else
          {
-            bool bOk = SDL_ShowSimpleMessageBox (SDL_MESSAGEBOX_INFORMATION, PRODUCT_NAME, "No Update Available", static_cast<SDL_Window*> (m_pAppFrame_Active ? m_pAppFrame_Active->NativeWindow () : nullptr));
+            bool bFailed = (nPending == 3);
+            bool bOk = SDL_ShowSimpleMessageBox (bFailed ? SDL_MESSAGEBOX_WARNING : SDL_MESSAGEBOX_INFORMATION, PRODUCT_NAME, bFailed ? "Could not check for updates. Please try again later." : "No Update Available", static_cast<SDL_Window*> (m_pAppFrame_Active ? m_pAppFrame_Active->NativeWindow () : nullptr));
             if (!bOk)
                m_pApp->Logger ()->Log (LOGGER::kLOGLEVEL_Error, "Updater", std::string ("SDL_ShowSimpleMessageBox failed: ") + SDL_GetError ());
          }
@@ -1041,6 +1047,10 @@ public:
             m_pApp->ApplyUpdate ();
             Window_OnExit ();
          }
+         else if (eResult == IUPDATER::kPROMPT_NO)
+         {
+            m_pApp->SkipUpdate ();
+         }
       }
    }
 
@@ -1048,8 +1058,8 @@ public:
    {
       SDL_MessageBoxButtonData aButtons[3] = {
          { SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, ePROMPT::kPROMPT_YES,     "Install" },
-         { 0,                                       ePROMPT::kPROMPT_CANCEL,  "Skip"    },
-         { SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, ePROMPT::kPROMPT_NO,      "Later"   },
+         { 0,                                       ePROMPT::kPROMPT_NO,      "Skip"    },
+         { SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, ePROMPT::kPROMPT_CANCEL,  "Later"   },
       };
       SDL_MessageBoxData data = {};
       data.flags = SDL_MESSAGEBOX_INFORMATION;
@@ -1078,7 +1088,7 @@ public:
    APPFRAME*                  m_pAppFrame_ActiveLast;
    bool                       m_bQuit;
    bool                       m_bUserExit;
-   std::atomic<int>           m_nPendingUpdate;   // 0 none, 1 available, 2 no-update
+   std::atomic<int>           m_nPendingUpdate;   // 0 none, 1 available, 2 no-update, 3 failed
    int                        m_nReleaseNotesDeferFrames;
 };
 

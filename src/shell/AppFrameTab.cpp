@@ -231,7 +231,7 @@ bool APPFRAMETAB_NATIVE::Init (HWND hwndParent, int nX, int nY, int nWidth, int 
       m_pCtxHost = new CONTEXT_HOST (&m_pInspectorRml, hwndParent);
       m_pVPHost  = new VIEWPORT_HOST (m_pCanvas);
 
-      nlohmann::json& jSettings = APPNATIVE::GetInstance ()->SettingToJSON ();
+      nlohmann::json jSettings = APPNATIVE::GetInstance ()->Settings ();
 
       m_sUrl      = jSettings["homepage"];
       m_eSession  = eSession;
