@@ -13,6 +13,9 @@ builds/
 # Per-developer session logs (not product source)
 .cursor/session-*.md
 
+# Local VPS credentials (scripts/build-android.ps1 copies this into the APK when present)
+pkg/android/vps.json
+
 # Legacy layout (kept until migration verified)
 libs/
 build/
