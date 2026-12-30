@@ -1,4 +1,16 @@
-// Copyright 2026 Metaversal Corporation. All rights reserved.
+// Copyright 2026 Metaversal Corporation
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
 //
 
 #include "release_notes/ReleaseNotesRml.h"
@@ -115,6 +127,9 @@ APP::APP (std::string sHomePath, ILOGGER* pILogger) :
    m_jSettings = jDefaults;
    if (jParsed.is_object ())
       m_jSettings.merge_patch (jParsed);
+
+   // Older versions kept the home page under "home", which nothing reads now.
+   m_jSettings.erase ("home");
 }
 
 APP::~APP () 
@@ -157,7 +172,7 @@ void APP::SaveSettings () const
 }
 
 // Maximum number of address-bar history entries retained in settings.json.
-static const size_t kURL_HISTORY_MAX = 100;
+static const size_t kURL_HISTORY_MAX = 250;
 
 std::vector<std::string> APP::UrlHistory () const
 {

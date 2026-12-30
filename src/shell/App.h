@@ -1,4 +1,16 @@
-// Copyright 2026 Metaversal Corporation. All rights reserved.
+// Copyright 2026 Metaversal Corporation
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
 
 #ifndef RUBIDIUM_SHELL_APP_H
 #define RUBIDIUM_SHELL_APP_H
@@ -64,7 +76,7 @@ namespace RUBIDIUM
       void SaveSettings () const;
 
       // === URL history (persisted under "url_history" in settings.json,
-      //     unique, most-recent first, capped at 100). Shared by every chrome's
+      //     unique, most-recent first, capped at 250). Shared by every chrome's
       //     address-bar dropdown. UrlHistory_Match returns the entries whose
       //     text contains sQuery (case-insensitive); an empty query returns
       //     the full list.
@@ -146,9 +158,8 @@ namespace RUBIDIUM
 
    protected:
       // The LOGGER depends on the ILOGGER backend, so it must be torn down
-      // first. DestroyLogger() deletes m_pLogger (idempotent); the derived
-      // class calls it from its own destructor -- which runs before ~APP --
-      // and only then deletes m_pILogger (the backend it created and owns).
+      // first. DestroyLogger() deletes m_pLogger, then m_pILogger (the backend
+      // APP was given), and is idempotent; ~APP calls it after saving settings.
       void DestroyLogger ();
 
       std::string          m_sHomePath;

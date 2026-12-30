@@ -351,7 +351,7 @@ Publishing a new Rubidium version is a three-step flow, repeated for each platfo
 
 `pkg/manifest.json` is checked into the repo and uploaded to the CDN. It is cumulative — old release entries stay forever so that any client can still resolve an old version. Only the `current` index moves.
 
-The CDN base URL is controlled by the `RUBIDIUM_CDN_URL` cache variable (default `https://dean.rp1.dev:884/_rubidium/`), compiled into both `Rubidium.exe` and `RubidiumSetup.exe` at configure time. Override with `-DRUBIDIUM_CDN_URL=<url>` if you need a different CDN.
+The CDN base URL is controlled by the `RUBIDIUM_CDN_URL` cache variable (default: `PRODUCT_CDN_URL` from `branding/Product.cmake`, currently `https://cdn.rp1.com/rubidium/`), compiled into both `Rubidium.exe` and `RubidiumSetup.exe` at configure time. Override with `-DRUBIDIUM_CDN_URL=<url>` if you need a different CDN.
 
 ### Prerequisites
 
@@ -382,7 +382,7 @@ cpack --config builds/linux-x64/build/CPackConfig.cmake -C Release
 cpack --config builds/macos-universal/build/CPackConfig.cmake -C Release
 ```
 
-Output lands in `builds/<platform>/install/<config>/pkg/` (alongside `bin/`). CPack picks the per-config output directory from `CPACK_BUILD_CONFIG` (set by `-C <cfg>`), so running CPack twice — once `-C Debug`, once `-C Release` — populates both pkg dirs without touching the other. The installer contains `Rubidium.exe` plus the runtime DLLs (`anari_library_halogen.dll`, `wasmtime.dll`) and `RubidiumSetup.exe` (the web installer / auto-updater, shipped alongside so Ctrl+Shift+U can launch it in-app).
+Output lands in `builds/<platform>/install/<config>/pkg/` (alongside `bin/`). CPack picks the per-config output directory from `CPACK_BUILD_CONFIG` (set by `-C <cfg>`), so running CPack twice — once `-C Debug`, once `-C Release` — populates both pkg dirs without touching the other. The installer contains `Rubidium.exe` plus the runtime DLLs (`anari_library_halogen.dll`, `wasmtime.dll`) and `RubidiumSetup.exe` (the web installer / auto-updater, shipped alongside so the app can run it to apply an update).
 
 The installer filename follows the pattern `Rubidium-<version>-<platform>.<ext>` — e.g. `Rubidium-0.0.2-windows-x64.exe`, `Rubidium-0.0.2-linux-x64.tar.gz`, `Rubidium-0.0.2-macos-universal.dmg`. The `<platform>` slug matches `RUBIDIUM_PLATFORM` and every other path in the project. (Note: releases prior to 0.0.2 on the CDN used `-win64.exe` — that was CPack's default slug before we pinned `CPACK_PACKAGE_FILE_NAME`. Those historical entries are still in the manifest.)
 
@@ -392,7 +392,7 @@ The installer filename follows the pattern `Rubidium-<version>-<platform>.<ext>`
 
 Two ways to invoke it:
 
-**Convenience CMake target** — uses the current `PROJECT_VERSION`, `RUBIDIUM_PLATFORM`, and `RUBIDIUM_CDN_URL` automatically:
+**Convenience CMake target** — uses the current `PROJECT_VERSION`, `RUBIDIUM_PLATFORM`, and `RUBIDIUM_CDN_URL` automatically, and takes the release notes from the repo's `RELEASE` file:
 
 ```powershell
 cmake --build builds\windows-x64\build --target package_register --config Release
@@ -406,7 +406,7 @@ cmake --build builds/macos-universal/build --target package_register --config Re
 **Direct invocation** — the build tool lives at `builds/<platform>/install/<config>/bin/GenerateManifest.exe` after the target is built (`cmake --build ... --target GenerateManifest --config <cfg>`):
 
 ```
-GenerateManifest register <installer> <version> <platform> <cdn_url> <manifest>
+GenerateManifest register <installer> <version> <platform> <cdn_url> <manifest> <notes_file>
 ```
 
 Example:
@@ -416,24 +416,25 @@ GenerateManifest register `
    builds\windows-x64\install\release\pkg\Rubidium-0.0.2-windows-x64.exe `
    0.0.2 `
    windows-x64 `
-   https://dean.rp1.dev:884/_rubidium/ `
-   pkg\manifest.json
+   https://cdn.rp1.com/rubidium/ `
+   pkg\manifest.json `
+   RELEASE
 ```
 
-Use direct invocation when the installer filename doesn't match the default, when registering an older installer, or when pointing at a non-default manifest.
+Use direct invocation when the installer filename doesn't match the default, when registering an older installer, when pointing at a non-default manifest, or when the notes come from a different file.
 
 After `register`, the entry under `releases[<platform>][<version>]` contains:
 
 ```json
 {
    "date":   "2026-04-20",
-   "url":    "https://dean.rp1.dev:884/_rubidium/Rubidium-0.0.2-windows-x64.exe",
+   "url":    "https://cdn.rp1.com/rubidium/releases/0.0.2/Rubidium-0.0.2-windows-x64.exe",
    "sha256": "2e185909...",
-   "notes":  ""
+   "notes":  "## Welcome to Rubidium..."
 }
 ```
 
-Edit `notes` by hand after registration if you want release notes to appear in-app.
+`notes` is the notes file's text, with each line break made a paragraph break. The app shows it in its Release Notes window.
 
 ### Step 3 — Upload the installer to the CDN
 
@@ -479,7 +480,7 @@ Commit `pkg/manifest.json` to the repo, then upload the same file to the CDN at 
 | **CPack** | Ships with CMake | Wraps the installed tree into a platform-native installer. Config generated at `builds/<platform>/build/CPackConfig.cmake`. Per-config output directory — `install/debug/pkg/` or `install/release/pkg/` — is chosen by the `-C <cfg>` flag. |
 | **GenerateManifest** | `pkg/generate_manifest.cpp`, built into `builds/<platform>/install/<config>/bin/GenerateManifest.exe`. `EXCLUDE_FROM_ALL` — only built on demand via the `GenerateManifest`, `package_register`, or `package_promote` targets. | Two subcommands: `register` (add release entry + SHA-256), `promote` (point channel at version). |
 | **RubidiumSetup.exe** | `pkg/RubidiumSetup.cpp`, built alongside `Rubidium.exe`. | Distributable web installer (`RubidiumSetup.exe` with no args) and auto-updater (`--check`, `--apply`). Shipped inside the installer and distributed standalone. Reads the manifest from the CDN. |
-| **`package_register` target** | Defined in `src/CMakeLists.txt` | Convenience wrapper — invokes `GenerateManifest register` with current `PROJECT_VERSION`, `RUBIDIUM_PLATFORM`, `RUBIDIUM_CDN_URL`, and the repo's `pkg/manifest.json`. |
+| **`package_register` target** | Defined in `src/CMakeLists.txt` | Convenience wrapper — invokes `GenerateManifest register` with current `PROJECT_VERSION`, `RUBIDIUM_PLATFORM`, `RUBIDIUM_CDN_URL`, the repo's `pkg/manifest.json`, and its `RELEASE` file as the notes. |
 | **`package_promote` target** | Defined in `src/CMakeLists.txt` | Convenience wrapper — invokes `GenerateManifest promote` with the current `PROJECT_VERSION` on the current `RUBIDIUM_PLATFORM`, promoting to the `stable` channel. Use direct `GenerateManifest promote` for other channels. |
 
 ### Manifest structure
@@ -495,7 +496,7 @@ Commit `pkg/manifest.json` to the repo, then upload the same file to the CDN at 
       "windows-x64": {
          "0.0.2": {
             "date":   "2026-04-20",
-            "url":    "https://dean.rp1.dev:884/_rubidium/Rubidium-0.0.2-windows-x64.exe",
+            "url":    "https://cdn.rp1.com/rubidium/releases/0.0.2/Rubidium-0.0.2-windows-x64.exe",
             "sha256": "2e185909...",
             "notes":  ""
          }

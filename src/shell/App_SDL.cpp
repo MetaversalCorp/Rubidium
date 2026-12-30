@@ -1,4 +1,16 @@
-// Copyright 2026 Metaversal Corporation. All rights reserved.
+// Copyright 2026 Metaversal Corporation
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
 //
 // SDL platform entry (APPSDL) for macOS / Linux / iOS / Android. Mirrors
 // App_Win32.cpp (APPNATIVE): Impl implements IAPPWINDOW; SDL event loop here.
@@ -396,9 +408,12 @@ namespace
          case SDLK_A:
          case SDLK_S:
          case SDLK_D:
-         case SDLK_SPACE:
-         case SDLK_LCTRL:
-         case SDLK_RCTRL:
+         case SDLK_Q:
+         case SDLK_E:
+         case SDLK_LEFT:
+         case SDLK_RIGHT:
+         case SDLK_UP:
+         case SDLK_DOWN:
             bResult = true;
             break;
 
@@ -1075,8 +1090,7 @@ APPSDL* APPSDL::GetInstance ()
 
 APPSDL::APPSDL () :
    APP (GetAppDataDir (), new ILOGGER_NATIVE (true)),
-   m_pImpl (new Impl (this)),
-   m_pILogger (nullptr)
+   m_pImpl (new Impl (this))
 {
 }
 
@@ -1086,8 +1100,6 @@ APPSDL::~APPSDL ()
    m_pImpl = nullptr;
 
    DestroyLogger ();
-   delete m_pILogger;
-   m_pILogger = nullptr;
 }
 
 int APPSDL::Run ()
