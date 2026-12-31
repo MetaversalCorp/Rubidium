@@ -1,66 +1,151 @@
 ## Welcome to Rubidium™
-
-Rubidium is a *metaverse browser* built on *Sneeze*, the open-source metaverse browser engine. Just as a web browser opens web pages, Rubidium opens *spatial fabrics* — live 3D environments assembled from networked services.
+Rubidium is a *metaverse browser* built on *Sneeze*, the open-source metaverse browser engine. Just as a web browser opens web pages, Rubidium opens *spatial fabrics* -- live 3D environments assembled from networked services.
 
 ---
-**Version 0.3.0** — July 16, 2026
+**Version 0.5.1** -- December 31, 2026
 
-## What's New
+## New since version 0.5.0
 
-- Everything! This is the third release of Rubidium.
-- Thank you for being among the first people anywhere to experience the open metaverse.
+**Open local fabrics**
+- On Windows, the installer associates .msf files with Rubidium. Double-click a fabric, or pass its path on the command line, to open it. If Rubidium is already running, the file opens in a new tab.
+- A fabric opened from a local file can read that file's folder, and everything beneath it. Fabrics loaded from the web get no local access.
+
+**Settings and history**
+- Settings are written as soon as they change, so a crash does not lose them.
+- On Windows, Delete removes the selected address from the URL history.
+
+**Updates**
+- Closing Rubidium no longer waits for a background update check.
+- A failed update check is reported, instead of looking like no update is available.
+- A skipped version is not downloaded, and later versions are still offered.
+- The installer checksum is verified on macOS and Linux as well as Windows.
+
+**Fixes**
+- Fixed a hang, and a crash, when leaving a map area that was still connecting.
+- Fixed a crash when a fabric closed as its WASM download finished.
+- Fixed a crash when the cache was torn down while a fetch was still finishing.
+
+## New since version 0.4.9
+
+**Explore**
+- Rubidium's default home fabric is the solar system. If you had set your own home page, you may restore it in Settings.
+- Free-fly navigation: travel speed now adapts to your height above the nearest body, the mouse wheel glides toward your pointer, and holding `Shift` gives you a turbo boost.
+- Smoother arrivals: "up" now turns gradually as you approach a planet or enter a star system.
+- Zoom: press `Ctrl` with `+` or `-`, or use `Ctrl` + mouse wheel, to zoom each tab from 0.1x to 10x. `Ctrl` + `*` returns to 1x.
+- Look around from the keyboard: the arrow keys turn your head left and right and tilt it up and down. Hold `Shift` to turn faster.
+- Updated keys: `E` now rises and `Q` descends, replacing `Space` and `Ctrl`. `+` and `-` change your movement speed, and `/` resets it.
+
+**See more**
+- 3D Tiles: fabrics can now stream large, detailed terrain and city models that sharpen as you get closer.
+- More accurate solar systems: bodies are drawn at true size and position, planets can be slightly flattened rather than perfect spheres, and planetary rings are supported.
+- Body labels: planets, moons, and other bodies now show their names in the world.
+- Improved orbit trails and star lighting, including star colors based on temperature.
+- Broader glTF (v2.1) model support, including morph targets, lines, multiple scenes, and external assets.
+
+**Make it yours**
+- New Settings sliders for zoom, speed, ambient light, celestial spread, time scale, and orbit trails. Time scale can speed up time or run it backward.
+- Use "Save as my defaults" to keep your preferred view, or "Reset my defaults" to start over.
+- The Settings window can now stay open while you explore.
+- The URL bar now filters your history as you type and remembers up to 250 addresses.
+
+**For fabric creators**
+- The spatial fabric format was updated, and some coordinates now mean something different. Most fabrics with panels, planets, or orbits need changes by hand. See "Updating your fabric or WASM program" below.
+- WASM programs can now read and set the camera, read back the properties of scene nodes, and use expanded time functions.
+- New Compositor tab in the inspector, with live time, camera, movement, location, and rendering details that you can copy.
+- On Windows, the menu can show orbit guides and body guides, and turn body labels on or off.
+
+**Fixes**
+- Fixed a crash caused by some 3D tiles, and a hang when navigating between fabrics.
+- Fixed the camera jumping when switching tabs or clicking to close the menu.
+- Fixed `Space` opening the menu, and `Return` in the URL bar loading the address under the mouse pointer instead of the one you typed.
+- Fixed maps failing to load when several fabrics from the same publisher each used their own map service. Only the first one used to appear.
+- Panels no longer slow down movement in dense fabrics.
+
+## RP1 universal map
+RP1 is a shared universal map in which other fabrics can be attached, so a fabric can have a location as well as an address. It includes a 1:1 map of Earth and our solar system, along with room for any number of real or imaginary galaxies in the universe. Rubidium's default home page is the solar system fabric; the universal map can be opened by address.
+
+**Why build on a shared map**
+- Your content has a place. It appears where it belongs, next to everything else on the map. As the map opens up, people will be able to come across it while exploring instead of needing its address.
+- The world is already built. Planets, moons, and orbits are at true scale and move with real time, so you don't have to model them or do the orbital math.
+- It scales. When a fabric comes from a map service, Rubidium loads only what is near the viewer and brings in more as they travel.
+- It stays current. When something changes in a map service, the service sends the change to the browser, so you don't have to republish your fabric.
+- You stay in control. Your fabric stays on your own servers, and it keeps working at its own address.
+
+**Getting started**
+- Build and host your fabric as you do today, using the coordinates described below, so it is ready to be placed on the map.
+- To nest one fabric inside another, add a node with `sAttachment` set to the other fabric's URL.
+- To load a fabric from a map service, describe the service under `Services` and call `Node_Map_Service` from your WASM program. Each fabric can connect to one map service.
+- Registration for claiming a public location on RP1's universal map is not open yet.
+
+## Updating your fabric or WASM program
+The terrestrial local axes have not changed: right-handed, in meters, with +X east, +Y north, and +Z up. With no rotation, cameras and lights face +X. glTF models are still turned upright for you.
+
+**What is converted for you**
+- Rubidium converts older fabric JSON when it loads, and `--convert-msf` saves the result to a file. This renames keys (for example `Transform.Position` becomes `dp3Position`, `Bound.Max` becomes `dd3Bound`, and `aChildren` becomes `aChild`). The converter is temporary, so please update your files.
+- It does not fix panels, celestial type numbers, or orbit times. Those are covered below.
+- Nothing is converted for nodes that a WASM program creates or moves. Compiled programs still run, but their values are read using the new rules, so update the values and rebuild.
+
+**Panels**
+- Panels now face +X, with their width along Y and their height along Z. They used to face +Z, with width along X and height along Y.
+- Change the bound from `[width, height, 0]` to `[0, width, height]`. In Rust, `.Bound (1.6, 1.0, 0.0)` becomes `.Bound (0.0, 1.6, 1.0)`. A panel that keeps the old order has no height and will not be drawn.
+- Sizes are always in meters, multiplied by the scale of the panel and its parents. The automatic on-screen size is gone and `bScale` is ignored, so choose a real size for each panel.
+- The position is now the middle of the bottom edge (as all other terrestrial and physical objects), not the center. To keep a panel where it was, lower it by half its height.
+- If the panel's scale is uneven, change it from `[x, y, z]` to `[z, x, y]`.
+- If billboarding is off, also multiply the panel's rotation, on the right, by `[-0.5, -0.5, -0.5, 0.5]` to keep it facing the same way.
+
+**Bounds and positions**
+- The bound of a physical or terrestrial object is a box that stands on its origin. X and Y are full widths centered on the origin, and Z is the full height above it.
+- The bound of a celestial object is three radii, measured from its center. For a planet or moon, this is the extent of its atmosphere. Give its surface a bound of its own, which sets the size and shape of the ground.
+- The position and rotation of a fabric's root node are now ignored, and only its scale is used. If you relied on them, move them to a child node.
+- Stars, planets, moons, debris, and satellites sit at the center of their system. To move one, move its system.
+- Set the starting camera in `Primary.Camera`, using `dp3Position` in meters and `dq4Rotation`. `Data.Camera` is no longer read.
+
+**Celestial types and orbits**
+- Some type numbers changed: moon system 125 is now 13, moon 13 is now 14, debris system 135 is now 15, debris 14 is now 16, satellite 15 is now 18, transport 16 is now 19, and surface 17 is now 20. Types 1 to 12 are the same, and 17 now means satellite system.
+- In the new format, types are names, such as `"sType": "moon"`.
+- For WASM programs, surface subtypes are now 1 cartesian, 2 cylindrical, and 3 geodetic.
+- Orbit times still use ticks of 1/64 second, but they now count from the year 2000 (J2000.0 TT) instead of 1601. Periods stay the same, but origins must be recalculated.
+- In JSON, `tmPeriod` and `tmOrigin` are dropped during conversion. Add them back as `dttxPeriod` and `dttxOrigin`, under `Orbit` for an orbit or `Spin` for a spinning surface.
+
+**If you host your own map service**
+- Map data must now be stored Z-up, because Rubidium no longer converts Y-up map data. To convert a position from Y-up, change `(x, y, z)` to `(x, -z, y)`.
+
+## New since version 0.3.0
+- Several bug fixes for Mac and Linux.
+- A first attempt at a GLB file viewer in the inspector.
+- Significant updates to the way spatial fabric files are read and the way wasm files interface with the engine.
+- Added a Rust crate to provide a robust engine API for wasm programs.
 
 ## New since version 0.2.0
-
-- Several bug fixes for Mac and Linux.
-- A first attempt at a GLB file viewer in the inspector. Don't get your hopes up too high.
-- Significant updates to the way spatial fabric files are read and the way wasm files interface with the engine.
-- Added a Rust crate to provide a robust engine API for wasm programs. More languages coming very soon!
-- See tutorials for the new fabric file format. If you made your own fabric prior to this version, you'll need to update. This stuff is still evolving.
-- [Spatial Fabric Tutorials](https://omb.wiki/sneeze/examples/index)
-- Note that the spatial fabric format will not be considered stable until we reach version 1.0.0
-
-## New since version 0.1.0
-
 - The way lighting is encoded has changed in both the scene and nodes.
 - Ambient lighting and spot lighting is now working properly.
-- See tutorials for the new format. If you made your own fabric in the last two days, you'll need to update. Sorry about that.
-- [Spatial Fabric Tutorials](https://omb.wiki/sneeze/examples/index)
 
 ## What you can do today
-
 - Open multiple browser tabs and windows, each with its own independent view
-- Peek under the hood with the built-in developer inspector window — press `F12`
-- Sign and verify metaverse spatial fabric (.msf) files from the command line (see below)
+- Explore the solar system, and control its time, spread, and lighting
+- Peek under the hood with the built-in developer inspector window -- press `F12`
+- Sign, verify, and convert metaverse spatial fabric (.msf) files from the command line (see below)
 - Stay current with automatic updates as new versions ship
 
 ## Present limitations
-
 Rubidium is at the very beginning of its journey, and this release is an early preview:
-
-- The solar system is a demonstration fabric — it was created for development purposes, but will grow into a fully featured destination as the browser matures
-- Discovery is *address-based* for now; *proximity-based* discovery — connecting to what is near you rather than typing an address — is on the roadmap
-- There are no in-world labels or heads-up display yet
-- Network connectivity is coming very soon — until then, wasm programs run connectionless
+- The solar system is a demonstration fabric -- it was created for development purposes, but will grow into a fully featured destination as the browser matures
+- Discovery is *address-based* for now; *proximity-based* discovery -- connecting to what is near you rather than typing an address -- is on the roadmap
+- In-world labels are limited to celestial bodies, and there is no heads-up display yet
 - VR and AR (via OpenXR) are coming, but are not ready for use in this build
 - Fabric-authoring tools are still taking shape
 
 ## Make a spatial fabric of your own
-
 A *metaverse spatial fabric* is a collection of *objects and services* described by a signed .msf file. A fabric you publish and host on your own server can be opened and rendered by any compliant metaverse browser.
-
-Rubidium has built-in command-line tools to sign and verify your .msf files:
-
+Rubidium has built-in command-line tools to sign, verify, and convert your .msf files:
 - `Rubidium --sign --payload <fabric.json> --key <key.pem> --cert <cert.pem> --out <fabric.msf>`
 - `Rubidium --verify <fabric.msf>`
-
+- `Rubidium --convert-msf <old.msf.json> --out <new.msf.json>`
 To learn more about .msf file formats and standards, and to publish your first fabric, start here:
-
 - [Sneeze Engine Documentation](https://omb.wiki/sneeze)
 - [Spatial Fabric Tutorials](https://omb.wiki/sneeze/examples/index)
 
 ## Discover more about the latest innovations in the metaverse
-
 - [RP1](https://rp1.com)
 - [Rubidium](https://rp1.com/rubidium)
 - [Metaverse Standards Forum](https://metaverse-standards.org/)
