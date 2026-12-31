@@ -245,8 +245,9 @@ public:
       kVALUE_SCENE      = 8,
       kVALUE_SUBMIT     = 9,
       kVALUE_RENDER     = 10,
-      kVALUE_PUBLISH    = 11,
-      kVALUE_COUNT      = 12
+      kVALUE_GPU        = 11,
+      kVALUE_PUBLISH    = 12,
+      kVALUE_COUNT      = 13
    };
 
    enum eWINDOW

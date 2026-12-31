@@ -225,7 +225,7 @@ public:
 
       while (bResult)
       {
-         while (bResult  &&  PeekMessageA (&msg, nullptr, 0, 0, PM_REMOVE))
+         while (bResult  &&  PeekMessageW (&msg, nullptr, 0, 0, PM_REMOVE))
          {
             if (msg.message == WM_QUIT)
             {
@@ -236,10 +236,10 @@ public:
             {
                HWND hActive = m_pAppFrame_Active ? (HWND)m_pAppFrame_Active->NativeWindow () : HWND_DESKTOP;
 
-               if (hActive == HWND_DESKTOP  ||  !TranslateAccelerator (hActive, m_hAccel, &msg))
+               if (hActive == HWND_DESKTOP  ||  !TranslateAcceleratorW (hActive, m_hAccel, &msg))
                {
                   TranslateMessage (&msg);
-                  DispatchMessageA (&msg);
+                  DispatchMessageW (&msg);
                }
             }
          }
@@ -302,6 +302,7 @@ public:
                   Config.bGuides_Body  = jSettings["developer"]["guides"]["body"];
                   Config.bGuides_Orbit = jSettings["developer"]["guides"]["orbit"];
                   Config.bLabels_Body  = jSettings["developer"]["labels"]["body"];
+                  Config.bHud          = jSettings["developer"]["hud"];
                   Config.Default       = m_pApp->User_Default ();
 
                   if (m_pSneeze->Initialize (Config))

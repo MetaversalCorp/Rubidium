@@ -34,7 +34,9 @@ APPFRAME_SDL::APPFRAME_SDL (IAPPWINDOW* pController, SNEEZE::ENGINE* pSneeze, LO
    m_pSettingsRml (nullptr),
    m_eSession (SNEEZE::CONTEXT::kSESSION_PERSISTENT),
    m_bOpen (false),
-   m_bCanvasMouseDown (false)
+   m_bCanvasMouseDown (false),
+   m_nWindowID_Typing (0),
+   m_rcTyping {}
 #if defined(RUBIDIUM_PLATFORM_MACOS)
    , m_bCanvasCapture (false)
 #endif
@@ -359,8 +361,73 @@ void APPFRAME_SDL::ProcessInput ()
       m_apTab[m_nTabIx_Active]->ProcessInput ();
    }
 
+   TypingFollow ();
+
    if (m_pSettingsRml)
       m_pSettingsRml->Tick ();
+}
+
+bool APPFRAME_SDL::Typing (SDL_Event& Event)
+{
+   bool         bResult   = false;
+   SDL_WindowID nWindowID = (Event.type == SDL_EVENT_TEXT_INPUT) ? Event.text.windowID : Event.key.windowID;
+
+   // The canvas is a child window on Linux, and its keys can come with no window.
+   if (m_nTabIx_Active >= 0  &&  !(m_pChrome  &&  m_pChrome->IsUrlBarFocused ())  &&  (nWindowID == 0  ||  OwnsWindowID (nWindowID)))
+   {
+      APPFRAMETAB_SDL* pTab = m_apTab[m_nTabIx_Active];
+
+      if (pTab->Canvas ()  &&  pTab->Viewport ())
+         bResult = pTab->Canvas ()->Typing (pTab->Viewport (), Event);
+   }
+
+   return bResult;
+}
+
+// SDL sends text only to a window that asked for it, and asking is what brings
+// up an on-screen keyboard. The address bar asks for itself.
+void APPFRAME_SDL::TypingFollow ()
+{
+   bool              bUrlBar   = m_pChrome  &&  m_pChrome->IsUrlBarFocused ();
+   SNEEZE::VIEWPORT* pViewport = (m_nTabIx_Active >= 0) ? m_apTab[m_nTabIx_Active]->Viewport () : nullptr;
+   SNEEZE::FIELD     Field     = (pViewport  &&  !bUrlBar) ? pViewport->Field () : SNEEZE::FIELD ();
+   SDL_Window*       pWindow   = SDL_GetKeyboardFocus ();
+   SDL_WindowID      nWindowID = pWindow ? SDL_GetWindowID (pWindow) : 0;
+
+   if (!Field.bFocus  ||  !OwnsWindowID (nWindowID))
+      nWindowID = 0;
+
+   if (m_nWindowID_Typing != 0  &&  m_nWindowID_Typing != nWindowID)
+   {
+      SDL_Window* pWindow_Typing = SDL_GetWindowFromID (m_nWindowID_Typing);
+
+      if (pWindow_Typing  &&  !(bUrlBar  &&  pWindow_Typing == m_pChrome->Window ()))
+         SDL_StopTextInput (pWindow_Typing);
+   }
+
+   if (nWindowID != 0)
+   {
+      float    fDensity = SDL_GetWindowPixelDensity (pWindow);
+      SDL_Rect rcField;
+
+      if (fDensity <= 0.0f)
+         fDensity = 1.0f;
+
+      rcField.x = static_cast<int> (Field.nX      / fDensity);
+      rcField.y = static_cast<int> (Field.nY      / fDensity) + (pWindow == m_pWindow ? ContentTop () : 0);
+      rcField.w = static_cast<int> (Field.nWidth  / fDensity);
+      rcField.h = static_cast<int> (Field.nHeight / fDensity);
+
+      if (nWindowID != m_nWindowID_Typing  ||  !SDL_RectsEqual (&rcField, &m_rcTyping))
+         SDL_SetTextInputArea (pWindow, &rcField, 0);
+
+      if (!SDL_TextInputActive (pWindow))
+         SDL_StartTextInput (pWindow);
+
+      m_rcTyping = rcField;
+   }
+
+   m_nWindowID_Typing = nWindowID;
 }
 
 void APPFRAME_SDL::ApplyMovementKeyEvent (SDL_Event& Event)

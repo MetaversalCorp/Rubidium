@@ -316,6 +316,7 @@ public:
       AppendMenuA (m_hPopupMenu, MF_STRING, IDM_DEVELOPER_GUIDES_ORBIT, "Show Orbit Guides");
       AppendMenuA (m_hPopupMenu, MF_STRING, IDM_DEVELOPER_GUIDES_BODY,  "Show Body Guides");
       AppendMenuA (m_hPopupMenu, MF_STRING, IDM_DEVELOPER_LABELS_BODY,  "Show Body Labels");
+      AppendMenuA (m_hPopupMenu, MF_STRING, IDM_DEVELOPER_HUD,          "Show HUD");
       AppendMenuA (m_hPopupMenu, MF_SEPARATOR, 0, nullptr);
       AppendMenuA (m_hPopupMenu, MF_STRING, IDM_RELEASE_NOTES, "Release Notes");
       AppendMenuA (m_hPopupMenu, MF_STRING, IDM_CHECK_UPDATE, "Check for Updates");
@@ -326,6 +327,7 @@ public:
       CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_GUIDES_ORBIT, jSettings["developer"]["guides"].value ("orbit", false) ? MF_CHECKED : MF_UNCHECKED);
       CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_GUIDES_BODY,  jSettings["developer"]["guides"].value ("body", false) ? MF_CHECKED : MF_UNCHECKED);
       CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_LABELS_BODY,  jSettings["developer"]["labels"].value ("body", true) ? MF_CHECKED : MF_UNCHECKED);
+      CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_HUD,          jSettings["developer"].value ("hud", false) ? MF_CHECKED : MF_UNCHECKED);
 
       UpdateLogLevelMenu ();
 
@@ -1034,6 +1036,24 @@ public:
       m_pSneeze->SetConfig (Config);
    }
 
+   void DeveloperHud ()
+   {
+      SNEEZE::ENGINE::CONFIG Config;
+
+      m_pSneeze->GetConfig (Config);
+
+      nlohmann::json jSettings = APPNATIVE::GetInstance ()->Settings ();
+      Config.bHud = jSettings["developer"].value ("hud", false);
+
+      Config.bHud = !Config.bHud;
+
+      CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_HUD, Config.bHud ? MF_CHECKED : MF_UNCHECKED);
+
+      APPNATIVE::GetInstance ()->Settings ("/developer/hud", Config.bHud);
+
+      m_pSneeze->SetConfig (Config);
+   }
+
    void UpdateCheck ()
    {
       APPNATIVE::GetInstance ()->CheckForUpdate ();
@@ -1460,6 +1480,19 @@ public:
       }
 
       return lResult;
+   }
+
+   // The frame has the keyboard whenever the canvas does (above), so what is
+   // typed into the HUD or a panel comes here.
+   LRESULT onTyping (bool& bDefWndProc, UINT uMessage, WPARAM wParam)
+   {
+      if (m_nTabIx_Active >= 0  &&  m_nTabIx_Active < m_nTabCount)
+      {
+         if (m_pAppFrameTab[m_nTabIx_Active]->Typing (m_hWnd, uMessage, wParam))
+            bDefWndProc = false;
+      }
+
+      return 0;
    }
 
    LRESULT onNCMouseMove (bool& bDefWndProc, WPARAM wParam, LPARAM lParam)
@@ -2268,6 +2301,9 @@ LRESULT CALLBACK APPFRAME_NATIVE::WndProc (HWND hWnd, UINT message, WPARAM wPara
       case WM_GETMINMAXINFO:        lResult = pImpl->onGetMinMaxInfo   (bDefWndProc, wParam, lParam);         break;
       case WM_CTLCOLOREDIT:         lResult = pImpl->onCtlColorEdit    (bDefWndProc, wParam, lParam);         break;
       case WM_ERASEBKGND:           lResult = pImpl->onEraseBkgnd      (bDefWndProc, wParam, lParam);         break;
+      case WM_KEYDOWN:
+      case WM_CHAR:
+      case WM_IME_STARTCOMPOSITION: lResult = pImpl->onTyping          (bDefWndProc, message, wParam);        break;
 
       case WM_URL_SUBMIT:           lResult = pImpl->onUrlSubmit (bDefWndProc, wParam, lParam);               break;
       case WM_LAUNCH:               lResult = pImpl->onLaunch    (bDefWndProc);                               break;
@@ -2338,6 +2374,7 @@ LRESULT CALLBACK APPFRAME_NATIVE::WndProc (HWND hWnd, UINT message, WPARAM wPara
             case IDM_DEVELOPER_GUIDES_ORBIT: pImpl->DeveloperGuidesOrbit ();                 break;
             case IDM_DEVELOPER_GUIDES_BODY:  pImpl->DeveloperGuidesBody ();                  break;
             case IDM_DEVELOPER_LABELS_BODY:  pImpl->DeveloperLabelsBody ();                  break;
+            case IDM_DEVELOPER_HUD:          pImpl->DeveloperHud ();                         break;
             case IDM_CHECK_UPDATE:           pImpl->UpdateCheck ();                          break;
 
             case IDM_EXIT:

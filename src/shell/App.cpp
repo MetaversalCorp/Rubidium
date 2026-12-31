@@ -96,6 +96,7 @@ APP::APP (std::string sHomePath, ILOGGER* pILogger) :
             { "console",      false },
             { "guides",       { { "orbit", false }, { "body", false } } },
             { "labels",       { { "body", true } } },
+            { "hud",          false },
          }
       },
       {

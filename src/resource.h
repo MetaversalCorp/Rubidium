@@ -38,6 +38,7 @@
 #define IDM_DEVELOPER_GUIDES_ORBIT     0x0291
 #define IDM_DEVELOPER_GUIDES_BODY      0x0293
 #define IDM_DEVELOPER_LABELS_BODY      0x0294
+#define IDM_DEVELOPER_HUD              0x0295
 
 #ifndef IDC_STATIC
 #define IDC_STATIC				-1

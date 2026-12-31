@@ -149,6 +149,8 @@ APPFRAMETAB_SDL::APPFRAMETAB_SDL (SNEEZE::ENGINE* pSneeze, LOGGER* pLogger) :
    m_pViewport     (nullptr),
    m_pCtxHost      (nullptr),
    m_pVPHost       (nullptr),
+   m_pHud          (nullptr),
+   m_pDesktop      (nullptr),
    m_sTitle        ("New Tab"),
    m_eSession      (SNEEZE::CONTEXT::kSESSION_PERSISTENT),
    m_bActive       (false),
@@ -167,9 +169,13 @@ APPFRAMETAB_SDL::~APPFRAMETAB_SDL ()
       m_pInspectorRml = nullptr;
    }
 
+   // It draws in the canvas's window, and holds the HUD.
+   delete m_pDesktop;
+
    delete m_pCanvas;
    m_pCanvas = nullptr;
 
+   delete m_pHud;
    delete m_pVPHost;
    delete m_pCtxHost;
 }
@@ -200,6 +206,8 @@ bool APPFRAMETAB_SDL::Init (void* pParentNative, int nContentTop, int nWidth, in
 
       m_pCtxHost = new CONTEXT_HOST (&m_pInspectorRml);
       m_pVPHost  = new VIEWPORT_HOST_SDL (m_pCanvas);
+      m_pHud     = new SNEEZE::HUD (m_pSneeze);
+      m_pDesktop = new SNEEZE::DESKTOP (m_pSneeze);
 
       nlohmann::json jSettings = APPNATIVE::GetInstance ()->Settings ();
 
@@ -218,6 +226,9 @@ bool APPFRAMETAB_SDL::CreateContext (bool bReset)
    if ((m_pContext = m_pSneeze->Context_Open (m_pCtxHost, m_sUrl, m_eSession, bReset)) != nullptr)
    {
       m_pViewport = m_pContext->Viewport ();
+      m_pViewport->Hud          (m_pHud);
+      m_pViewport->Desktop      (m_pDesktop);
+      m_pViewport->DisplayScale (m_pCanvas->DisplayScale ());
 
       if (m_pInspectorRml)
       {
@@ -231,10 +242,17 @@ bool APPFRAMETAB_SDL::CreateContext (bool bReset)
    return bResult;
 }
 
+// The desktop keeps the renderer, and the window its picture, for the context
+// that comes next.
 void APPFRAMETAB_SDL::DestroyContext ()
 {
    if (m_bActive)
-      ViewportDetach ();
+   {
+      m_bActive = false;
+
+      if (m_pViewport)
+         m_pViewport->Deactivate ();
+   }
 
    if (m_pContext)
    {
@@ -293,6 +311,9 @@ void APPFRAMETAB_SDL::ViewportDetach ()
 
    if (m_pViewport)
       m_pViewport->Deactivate ();
+
+   if (m_pDesktop)
+      m_pDesktop->Release ();
 }
 
 void APPFRAMETAB_SDL::ToggleInspector ()
@@ -340,8 +361,8 @@ void APPFRAMETAB_SDL::Reload (bool bReset)
       if (bActive)
          ViewportAttach ();
 
-      // Activate rebuilds the renderer from scratch, which comes up with the
-      // default backdrop. Re-assert the scene's stored colour so the
+      // The renderer comes to the new scene with the default backdrop.
+      // Re-assert the scene's stored colour so the
       // consume-once changed flag trips again and the compositor pushes it to
       // the new renderer (same pattern as PREVIEW3D::Show).
       if (m_pContext  &&  m_pContext->Scene ())

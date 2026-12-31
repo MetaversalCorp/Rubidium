@@ -181,10 +181,13 @@ APPFRAMETAB_NATIVE::APPFRAMETAB_NATIVE (HINSTANCE hInst, LOGGER* pLogger, SNEEZE
    m_pViewport (nullptr),
    m_pCtxHost (nullptr),
    m_pVPHost (nullptr),
+   m_pHud (nullptr),
+   m_pDesktop (nullptr),
    m_pCanvas (new CANVAS_NATIVE (pLogger)),
    m_nCanvasPosY (0),
    m_eSession (SNEEZE::CONTEXT::kSESSION_PERSISTENT),
-   m_bActive (false)
+   m_bActive (false),
+   m_wcHigh (0)
 {
 }
 
@@ -198,9 +201,13 @@ APPFRAMETAB_NATIVE::~APPFRAMETAB_NATIVE ()
       m_pInspectorRml = nullptr;
    }
 
+   // It draws in the canvas's window, and holds the HUD.
+   delete m_pDesktop;
+
    delete m_pCanvas;
    m_pCanvas = nullptr;
 
+   delete m_pHud;
    delete m_pVPHost;
    delete m_pCtxHost;
 }
@@ -230,6 +237,8 @@ bool APPFRAMETAB_NATIVE::Init (HWND hwndParent, int nX, int nY, int nWidth, int 
 
       m_pCtxHost = new CONTEXT_HOST (&m_pInspectorRml, hwndParent);
       m_pVPHost  = new VIEWPORT_HOST (m_pCanvas);
+      m_pHud     = new SNEEZE::HUD (m_pSneeze);
+      m_pDesktop = new SNEEZE::DESKTOP (m_pSneeze);
 
       nlohmann::json jSettings = APPNATIVE::GetInstance ()->Settings ();
 
@@ -251,6 +260,9 @@ bool APPFRAMETAB_NATIVE::CreateContext (bool bReset)
    if ((m_pContext = m_pSneeze->Context_Open (m_pCtxHost, m_sUrl, m_eSession, bReset)) != nullptr)
    {
       m_pViewport = m_pContext->Viewport ();
+      m_pViewport->Hud          (m_pHud);
+      m_pViewport->Desktop      (m_pDesktop);
+      m_pViewport->DisplayScale (m_pCanvas->DisplayScale ());
 
       struct ENUM_PURGE : SNEEZE::IENUM_FILE
       {
@@ -273,6 +285,8 @@ bool APPFRAMETAB_NATIVE::CreateContext (bool bReset)
    }
    else
    {
+      m_pDesktop->Release ();
+
       delete m_pCanvas;
       m_pCanvas = nullptr;
    }
@@ -280,10 +294,15 @@ bool APPFRAMETAB_NATIVE::CreateContext (bool bReset)
    return bResult;
 }
 
+// The desktop keeps the renderer, and the window its picture, for the context
+// that comes next.
 void APPFRAMETAB_NATIVE::DestroyContext ()
 {
    if (m_bActive)
-      ViewportDetach ();
+   {
+      m_bActive = false;
+      m_pViewport->Deactivate ();
+   }
 
    if (m_pContext)
    {
@@ -348,6 +367,112 @@ void APPFRAMETAB_NATIVE::ProcessInput ()
       m_pInspectorRml->ProcessPendingFiles ();
 }
 
+bool APPFRAMETAB_NATIVE::Typing (HWND hwndParent, UINT uMessage, WPARAM wParam)
+{
+   bool              bResult = false;
+   bool              bPaste  = false;
+   SNEEZE::KEYSTROKE Keystroke;
+
+   if (m_pViewport  &&  m_pCanvas)
+   {
+      if (uMessage == WM_KEYDOWN)
+      {
+         bool bAlt = (GetKeyState (VK_MENU) & 0x8000) != 0;
+
+         Keystroke.bShift = (GetKeyState (VK_SHIFT)   & 0x8000) != 0;
+         Keystroke.bCtrl  = (GetKeyState (VK_CONTROL) & 0x8000) != 0  &&  !bAlt;
+
+         switch (wParam)
+         {
+            case VK_LEFT:    Keystroke.eKey = SNEEZE::KEYSTROKE::kKEY_LEFT;       break;
+            case VK_RIGHT:   Keystroke.eKey = SNEEZE::KEYSTROKE::kKEY_RIGHT;      break;
+            case VK_UP:      Keystroke.eKey = SNEEZE::KEYSTROKE::kKEY_UP;         break;
+            case VK_DOWN:    Keystroke.eKey = SNEEZE::KEYSTROKE::kKEY_DOWN;       break;
+            case VK_HOME:    Keystroke.eKey = SNEEZE::KEYSTROKE::kKEY_HOME;       break;
+            case VK_END:     Keystroke.eKey = SNEEZE::KEYSTROKE::kKEY_END;        break;
+            case VK_PRIOR:   Keystroke.eKey = SNEEZE::KEYSTROKE::kKEY_PAGEUP;     break;
+            case VK_NEXT:    Keystroke.eKey = SNEEZE::KEYSTROKE::kKEY_PAGEDOWN;   break;
+            case VK_BACK:    Keystroke.eKey = SNEEZE::KEYSTROKE::kKEY_BACK;       break;
+            case VK_RETURN:  Keystroke.eKey = SNEEZE::KEYSTROKE::kKEY_RETURN;     break;
+            case VK_TAB:     Keystroke.eKey = SNEEZE::KEYSTROKE::kKEY_TAB;        break;
+            case VK_ESCAPE:  Keystroke.eKey = SNEEZE::KEYSTROKE::kKEY_ESCAPE;     break;
+
+            case 'A':        if (Keystroke.bCtrl)  Keystroke.eKey = SNEEZE::KEYSTROKE::kKEY_A;   break;
+            case 'C':        if (Keystroke.bCtrl)  Keystroke.eKey = SNEEZE::KEYSTROKE::kKEY_C;   break;
+            case 'X':        if (Keystroke.bCtrl)  Keystroke.eKey = SNEEZE::KEYSTROKE::kKEY_X;   break;
+            case 'V':        bPaste = Keystroke.bCtrl;                                           break;
+
+            case VK_DELETE:
+               Keystroke.eKey  = Keystroke.bShift ? SNEEZE::KEYSTROKE::kKEY_X : SNEEZE::KEYSTROKE::kKEY_DELETE;
+               Keystroke.bCtrl = Keystroke.bCtrl  ||  Keystroke.bShift;
+               break;
+
+            case VK_INSERT:
+               bPaste = Keystroke.bShift;
+
+               if (Keystroke.bCtrl)
+                  Keystroke.eKey = SNEEZE::KEYSTROKE::kKEY_C;
+               break;
+         }
+
+         if (bPaste)
+            bResult = m_pCanvas->Paste (m_pViewport);
+         else if (Keystroke.eKey != SNEEZE::KEYSTROKE::kKEY_NONE)
+            bResult = m_pCanvas->Type (m_pViewport, Keystroke);
+      }
+      else if (uMessage == WM_CHAR)
+      {
+         wchar_t      wc = static_cast<wchar_t> (wParam);
+         std::wstring wsText;
+
+         if (IS_HIGH_SURROGATE (wc))
+            m_wcHigh = wc;
+         else
+         {
+            if (IS_LOW_SURROGATE (wc))
+            {
+               if (m_wcHigh)
+                  wsText = { m_wcHigh, wc };
+            }
+            else if (wc >= L' '  &&  wc != 0x7F)
+               wsText = wc;
+
+            m_wcHigh = 0;
+         }
+
+         if (!wsText.empty ())
+         {
+            char szText[8] = {};
+
+            WideCharToMultiByte (CP_UTF8, 0, wsText.c_str (), static_cast<int> (wsText.size ()), szText, sizeof (szText) - 1, nullptr, nullptr);
+
+            Keystroke.sText = szText;
+            bResult = m_pCanvas->Type (m_pViewport, Keystroke);
+         }
+      }
+      else if (uMessage == WM_IME_STARTCOMPOSITION)
+      {
+         // Only the place is ours: the input method draws its own window, and
+         // sends what was chosen as characters.
+         SNEEZE::FIELD Field = m_pViewport->Field ();
+         HIMC          hImc  = Field.bFocus ? ImmGetContext (hwndParent) : nullptr;
+
+         if (hImc)
+         {
+            COMPOSITIONFORM Form = {};
+
+            Form.dwStyle      = CFS_POINT;
+            Form.ptCurrentPos = { Field.nX, Field.nY + Field.nHeight + m_nCanvasPosY };
+
+            ImmSetCompositionWindow (hImc, &Form);
+            ImmReleaseContext (hwndParent, hImc);
+         }
+      }
+   }
+
+   return bResult;
+}
+
 void APPFRAMETAB_NATIVE::Show (bool bShow)
 {
    m_pCanvas->SetVisible (bShow);
@@ -363,6 +488,7 @@ void APPFRAMETAB_NATIVE::ViewportDetach ()
 {
    m_bActive = false;
    m_pViewport->Deactivate ();
+   m_pDesktop->Release ();
 }
 
 void APPFRAMETAB_NATIVE::ToggleInspector ()
@@ -406,8 +532,8 @@ void APPFRAMETAB_NATIVE::Reload (bool bReset)
       if (bActive)
          ViewportAttach ();
 
-      // Activate rebuilds the renderer from scratch, which comes up with the
-      // default backdrop. Re-assert the scene's stored colour so the
+      // The renderer comes to the new scene with the default backdrop.
+      // Re-assert the scene's stored colour so the
       // consume-once changed flag trips again and the compositor pushes it to
       // the new renderer (same pattern as PREVIEW3D::Show).
       if (m_pContext  &&  m_pContext->Scene ())

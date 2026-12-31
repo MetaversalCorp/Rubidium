@@ -35,6 +35,11 @@ namespace RUBIDIUM
       void NotifyChildReady (HWND hwndParent, bool bRaiseToTop = false);
       void Resize (HWND hwndParent);
       void ProcessInput ();
+
+      // A key, a character, or an input method starting, sent to the frame. True
+      // when a text field in the HUD or the scene took it.
+      bool Typing (HWND hwndParent, UINT uMessage, WPARAM wParam);
+
       void Show (bool bShow);
 
       void ViewportAttach ();
@@ -64,11 +69,14 @@ namespace RUBIDIUM
       SNEEZE::VIEWPORT*          m_pViewport;
       SNEEZE::ICONTEXT*          m_pCtxHost;
       SNEEZE::IVIEWPORT*         m_pVPHost;
+      SNEEZE::HUD*               m_pHud;
+      SNEEZE::DESKTOP*           m_pDesktop;
 
       std::string                m_sUrl;
       SNEEZE::CONTEXT::eSESSION  m_eSession;
       bool                       m_bActive;
       int                        m_nCanvasPosY;
+      wchar_t                    m_wcHigh;            // the first half of a character sent in two
 
       bool CreateContext (bool bReset = false);
       void DestroyContext ();

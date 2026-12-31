@@ -75,6 +75,8 @@ namespace RUBIDIUM
       SNEEZE::VIEWPORT*          m_pViewport;
       SNEEZE::ICONTEXT*          m_pCtxHost;
       SNEEZE::IVIEWPORT*         m_pVPHost;
+      SNEEZE::HUD*               m_pHud;
+      SNEEZE::DESKTOP*           m_pDesktop;
 
       std::string                m_sTitle;
       std::string                m_sUrl;

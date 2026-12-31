@@ -57,6 +57,10 @@ public:
    // keyboard focus, so polling SDL_GetKeyboardState there is unreliable.
    void ApplyMovementKeyEvent (SDL_Event& Event);
 
+   // Send a key or text event to the text field in the HUD or the scene that has
+   // the keyboard. True when it was taken.
+   bool Typing (SDL_Event& Event);
+
    // True while a text field in this frame should capture WASD movement keys.
    bool MovementKeysSuppressed () const;
 
@@ -106,6 +110,7 @@ protected:
    void* ParentNativeHandle () const;
    int   ContentTop () const;
    bool  HostWindowSize (int& nWidth, int& nHeight) const;
+   void  TypingFollow ();
 
    SNEEZE::ENGINE*           m_pSneeze;
 
@@ -125,6 +130,11 @@ protected:
    // Previous frame's canvas mouse-button state, for the rising-edge test that
    // releases address-bar focus on the first click into the 3D view.
    bool                      m_bCanvasMouseDown;
+
+   // The window taking text for a field in the HUD or the scene, 0 for none,
+   // and the place it was last given for an on-screen keyboard.
+   SDL_WindowID              m_nWindowID_Typing;
+   SDL_Rect                  m_rcTyping;
 
 #if defined(RUBIDIUM_PLATFORM_MACOS)
    // macOS: true while a button pressed in the viewport is still held, so a

@@ -39,7 +39,10 @@ CANVAS::CANVAS (LOGGER* pLogger, std::string sName) :
    m_bPrevPlus (false), m_bPrevMinus (false), m_bPrevSlash (false), m_bPrevStar (false),
    m_bPrevLeft (false),
    m_dScrollY_Zoom (0.0f),
-   m_bMouseStale (false)
+   m_bMouseStale (false),
+   m_bTyping (false),
+   m_apCursor {},
+   m_pCursor (nullptr)
 #ifdef TEMPORARY_DIGIT_KEYS
    , m_nDigitsPrev (0)
    , m_nKeyPrev (0)
@@ -60,6 +63,12 @@ bool CANVAS::Initialize (void* pParentHandle, int nWidth, int nHeight)
 CANVAS::~CANVAS ()
 {
    APPNATIVE::GetInstance ()->SDLWindow_Unregister (this);
+
+   for (SDL_Cursor* pCursor : m_apCursor)
+   {
+      if (pCursor)
+         SDL_DestroyCursor (pCursor);
+   }
 
    if (m_pTexture)
    {
@@ -223,6 +232,169 @@ void CANVAS::ApplyMovementKeyEvent (SDL_Event& Event)
    if (Event.key.key == SDLK_LSHIFT ||  Event.key.key == SDLK_RSHIFT)      bKeyShift = bDown;
 }
 
+bool CANVAS::Type (SNEEZE::VIEWPORT* pViewport, const SNEEZE::KEYSTROKE& Keystroke)
+{
+   bool bResult = pViewport->Input_Keystroke (Keystroke);
+
+   if (bResult)
+      m_bTyping = true;
+
+   return bResult;
+}
+
+bool CANVAS::Paste (SNEEZE::VIEWPORT* pViewport)
+{
+   bool bResult = pViewport->IsKeyboard ();
+
+   if (bResult)
+   {
+      char* szText = SDL_GetClipboardText ();
+
+      if (szText)
+      {
+         SNEEZE::KEYSTROKE Keystroke;
+
+         Keystroke.sText = szText;
+         SDL_free (szText);
+
+         if (!Keystroke.sText.empty ())
+            Type (pViewport, Keystroke);
+      }
+   }
+
+   return bResult;
+}
+
+bool CANVAS::Typing (SNEEZE::VIEWPORT* pViewport, SDL_Event& Event)
+{
+   bool              bResult = false;
+   bool              bPaste  = false;
+   SNEEZE::KEYSTROKE Keystroke;
+
+   if (Event.type == SDL_EVENT_TEXT_INPUT)
+   {
+      if (Event.text.text)
+         Keystroke.sText = Event.text.text;
+   }
+   else if (Event.type == SDL_EVENT_KEY_DOWN  &&  (Event.key.mod & SDL_KMOD_ALT) == 0)
+   {
+      Keystroke.bShift = (Event.key.mod & SDL_KMOD_SHIFT) != 0;
+      Keystroke.bCtrl  = (Event.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0;
+
+      switch (Event.key.key)
+      {
+         case SDLK_LEFT:       Keystroke.eKey = SNEEZE::KEYSTROKE::kKEY_LEFT;       break;
+         case SDLK_RIGHT:      Keystroke.eKey = SNEEZE::KEYSTROKE::kKEY_RIGHT;      break;
+         case SDLK_UP:         Keystroke.eKey = SNEEZE::KEYSTROKE::kKEY_UP;         break;
+         case SDLK_DOWN:       Keystroke.eKey = SNEEZE::KEYSTROKE::kKEY_DOWN;       break;
+         case SDLK_HOME:       Keystroke.eKey = SNEEZE::KEYSTROKE::kKEY_HOME;       break;
+         case SDLK_END:        Keystroke.eKey = SNEEZE::KEYSTROKE::kKEY_END;        break;
+         case SDLK_PAGEUP:     Keystroke.eKey = SNEEZE::KEYSTROKE::kKEY_PAGEUP;     break;
+         case SDLK_PAGEDOWN:   Keystroke.eKey = SNEEZE::KEYSTROKE::kKEY_PAGEDOWN;   break;
+         case SDLK_BACKSPACE:  Keystroke.eKey = SNEEZE::KEYSTROKE::kKEY_BACK;       break;
+         case SDLK_RETURN:
+         case SDLK_KP_ENTER:   Keystroke.eKey = SNEEZE::KEYSTROKE::kKEY_RETURN;     break;
+         case SDLK_TAB:        Keystroke.eKey = SNEEZE::KEYSTROKE::kKEY_TAB;        break;
+         case SDLK_ESCAPE:
+         case SDLK_AC_BACK:    Keystroke.eKey = SNEEZE::KEYSTROKE::kKEY_ESCAPE;     break;
+
+         case SDLK_A:          if (Keystroke.bCtrl)  Keystroke.eKey = SNEEZE::KEYSTROKE::kKEY_A;   break;
+         case SDLK_C:          if (Keystroke.bCtrl)  Keystroke.eKey = SNEEZE::KEYSTROKE::kKEY_C;   break;
+         case SDLK_X:          if (Keystroke.bCtrl)  Keystroke.eKey = SNEEZE::KEYSTROKE::kKEY_X;   break;
+         case SDLK_V:          bPaste = Keystroke.bCtrl;                                           break;
+
+         case SDLK_DELETE:
+            Keystroke.eKey  = Keystroke.bShift ? SNEEZE::KEYSTROKE::kKEY_X : SNEEZE::KEYSTROKE::kKEY_DELETE;
+            Keystroke.bCtrl = Keystroke.bCtrl  ||  Keystroke.bShift;
+            break;
+
+         case SDLK_INSERT:
+            bPaste = Keystroke.bShift;
+
+            if (Keystroke.bCtrl)
+               Keystroke.eKey = SNEEZE::KEYSTROKE::kKEY_C;
+            break;
+
+         default:
+            break;
+      }
+   }
+
+   if (bPaste)
+      bResult = Paste (pViewport);
+   else if (Keystroke.eKey != SNEEZE::KEYSTROKE::kKEY_NONE  ||  !Keystroke.sText.empty ())
+      bResult = Type (pViewport, Keystroke);
+
+   return bResult;
+}
+
+void CANVAS::CursorShow (SNEEZE::eCURSOR eCursor)
+{
+   static const SDL_SystemCursor s_aeShape[] =
+   {
+      SDL_SYSTEM_CURSOR_DEFAULT,
+      SDL_SYSTEM_CURSOR_POINTER,
+      SDL_SYSTEM_CURSOR_TEXT,
+      SDL_SYSTEM_CURSOR_MOVE,
+      SDL_SYSTEM_CURSOR_CROSSHAIR,
+      SDL_SYSTEM_CURSOR_EW_RESIZE,
+      SDL_SYSTEM_CURSOR_NS_RESIZE,
+      SDL_SYSTEM_CURSOR_NWSE_RESIZE,
+      SDL_SYSTEM_CURSOR_WAIT,
+      SDL_SYSTEM_CURSOR_NOT_ALLOWED,
+   };
+
+   bool bOver = m_pWindow  &&  SDL_GetMouseFocus () == m_pWindow;
+
+   // Where the canvas is part of the chrome's window, the chrome is above it.
+   if (bOver  &&  !m_bOwnsWindow  &&  m_nChildW >= 0)
+   {
+      float fX = 0.0f;
+      float fY = 0.0f;
+
+      SDL_GetMouseState (&fX, &fY);
+
+      bOver = (fY >= static_cast<float> (m_nChildY));
+   }
+
+   if (bOver)
+   {
+      if (!m_apCursor[eCursor])
+         m_apCursor[eCursor] = SDL_CreateSystemCursor (s_aeShape[eCursor]);
+
+      m_pCursor = m_apCursor[eCursor];
+
+      if (m_pCursor  &&  SDL_GetCursor () != m_pCursor)
+         SDL_SetCursor (m_pCursor);
+   }
+   else if (m_pCursor)
+   {
+      // Another window may have set its own by now.
+      if (SDL_GetCursor () == m_pCursor)
+         SDL_SetCursor (SDL_GetDefaultCursor ());
+
+      m_pCursor = nullptr;
+   }
+}
+
+static bool Keys_Down ()
+{
+   bool bResult = false;
+
+#ifdef _WIN32
+   for (int nKey = VK_BACK; nKey <= VK_OEM_8  &&  !bResult; nKey++)
+      bResult = (GetAsyncKeyState (nKey) & 0x8000) != 0;
+#else
+   int         nCount = 0;
+   const bool* aKeys  = SDL_GetKeyboardState (&nCount);
+
+   for (int nKey = 0; nKey < nCount  &&  !bResult; nKey++)
+      bResult = aKeys[nKey];
+#endif
+
+   return bResult;
+}
+
 // The multiplier (zoom or movement speed) nStep notches on from fScale. A
 // value between notches first lands on the nearest notch in the direction of
 // the step.
@@ -343,16 +515,12 @@ void CANVAS::ProcessInput (SNEEZE::VIEWPORT* pViewport)
    // frame to be foreground (Win32) or an SDL window to hold keyboard focus.
    // Suppress while a text field is capturing input so the URL bar can type.
    bool  bCaptureKeys  = true;
-   float fDisplayScale = 0.0f;
 
 #ifdef _WIN32
    {
       HWND hCanvas     = static_cast<HWND> (NativeWindowHandle ());
       HWND hRoot       = hCanvas ? GetAncestor (hCanvas, GA_ROOT) : nullptr;
       HWND hForeground = GetForegroundWindow ();
-
-      if (hCanvas)
-         fDisplayScale = static_cast<float> (GetDpiForWindow (hCanvas)) / USER_DEFAULT_SCREEN_DPI;
 
       if (hRoot  &&  (hForeground == hRoot  ||  IsChild (hRoot, hForeground)))
       {
@@ -373,10 +541,16 @@ void CANVAS::ProcessInput (SNEEZE::VIEWPORT* pViewport)
 #else
    if (!SDL_GetKeyboardFocus ()  ||  APPNATIVE::GetInstance ()->MovementKeysSuppressed ())
       bCaptureKeys = false;
-
-   if (m_pWindow)
-      fDisplayScale = SDL_GetWindowDisplayScale (m_pWindow);
 #endif
+
+   // A text field, in the HUD or on a panel in the scene, has the keys while it
+   // has the focus.
+   m_bTyping = pViewport->IsKeyboard ()  ||  (m_bTyping  &&  Keys_Down ());
+
+   if (m_bTyping)
+      bCaptureKeys = false;
+
+   CursorShow (pViewport->Cursor ());
 
    if (bCaptureKeys)
    {
@@ -495,7 +669,7 @@ void CANVAS::ProcessInput (SNEEZE::VIEWPORT* pViewport)
    pViewport->Input_Mouse     (nMouseX, nMouseY, nMouseDX, nMouseDY, dScrollY, bMouseLeft, bMouseRight);
    pViewport->Input_Key       (bKeyPlus, bKeyMinus, bKeyA, bKeyS, bKeyD, bKeyW, bKeyQ, bKeyE, bKeyLeft, bKeyRight, bKeyUp, bKeyDown, bKeyShift);
    pViewport->Input_MoveScale (pApp->MovementScale ());
-   pViewport->DisplayScale    (fDisplayScale);
+   pViewport->DisplayScale    (DisplayScale ());
 
    // Left-button edges become one world ray. Move, press, and release all
    // share it; the engine hits panels and the orbit camera keeps the rest.
@@ -626,6 +800,23 @@ void CANVAS::Resize (int nWidth, int nHeight)
       m_nWidth_Pending  = nWidth;
       m_nHeight_Pending = nHeight;
    }
+}
+
+float CANVAS::DisplayScale ()
+{
+   float fResult = 0.0f;
+
+#ifdef _WIN32
+   HWND hCanvas = static_cast<HWND> (NativeWindowHandle ());
+
+   if (hCanvas)
+      fResult = static_cast<float> (GetDpiForWindow (hCanvas)) / USER_DEFAULT_SCREEN_DPI;
+#else
+   if (m_pWindow)
+      fResult = SDL_GetWindowDisplayScale (m_pWindow);
+#endif
+
+   return fResult;
 }
 
 bool CANVAS::FrameSize (int& nWidth, int& nHeight)

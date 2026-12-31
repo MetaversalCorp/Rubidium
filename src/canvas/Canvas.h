@@ -74,9 +74,19 @@ public:
    // keyboard focus) as well as from HandleEvent when the canvas receives keys.
    void ApplyMovementKeyEvent (SDL_Event& Event);
 
+   // Send a key or text to the field that has the keyboard, if one has. True
+   // when it was taken, and is nobody else's. Paste sends what the clipboard
+   // holds. Typing works out which of these an SDL event is.
+   bool Type   (SNEEZE::VIEWPORT* pViewport, const SNEEZE::KEYSTROKE& Keystroke);
+   bool Paste  (SNEEZE::VIEWPORT* pViewport);
+   bool Typing (SNEEZE::VIEWPORT* pViewport, SDL_Event& Event);
+
    void Present (const uint32_t* pPixels, int nWidth, int nHeight);
    void Resize (int nWidth, int nHeight);
    bool FrameSize (int& nWidth, int& nHeight);
+
+   // The window's own scale, 1 at 96 dots an inch, or 0 with no window.
+   float DisplayScale ();
 
    // ISDLWINDOW
    SDL_WindowID SDLWindowID () const override;
@@ -123,6 +133,8 @@ protected:
    virtual void ApplyChildGeometry ();
 
 private:
+   void CursorShow (SNEEZE::eCURSOR eCursor);
+
    SDL_Renderer*  m_pSDLRenderer;
    SDL_Texture*   m_pTexture;
    int            m_nWidth_Pending;
@@ -151,6 +163,13 @@ private:
    // by one motion whose relative step spans the whole trip. The first
    // motion after a press only moves the pointer.
    bool           m_bMouseStale;
+
+   // The keys are a text field's, or were and some are still down: the Enter or
+   // Escape that ends the typing is not also a key for the scene.
+   bool           m_bTyping;
+
+   SDL_Cursor*    m_apCursor[SNEEZE::kCURSOR_REFUSE + 1];
+   SDL_Cursor*    m_pCursor;           // the one shown last
 
 #ifdef TEMPORARY_DIGIT_KEYS
    unsigned       m_nDigitsPrev;

@@ -593,14 +593,25 @@ public:
       return bResult;
    }
 
+   // The clipboard is the main thread's. The HUD and panels run on the
+   // compositor's: what they copy is handed over, and they are sent what is
+   // pasted as text, so they never ask.
    void SetClipboardText (const Rml::String& sText) override
    {
-      SDL_SetClipboardText (sText.c_str ());
+      if (SDL_IsMainThread ())
+         SDL_SetClipboardText (sText.c_str ());
+      else
+      {
+         std::string* psText = new std::string (sText);
+
+         if (!SDL_RunOnMainThread (Clipboard_Set, psText, false))
+            delete psText;
+      }
    }
 
    void GetClipboardText (Rml::String& sText) override
    {
-      char* pszText = SDL_GetClipboardText ();
+      char* pszText = SDL_IsMainThread () ? SDL_GetClipboardText () : nullptr;
 
       if (pszText)
       {
@@ -614,6 +625,15 @@ public:
    }
 
 private:
+   static void SDLCALL Clipboard_Set (void* pParam)
+   {
+      std::string* psText = static_cast<std::string*> (pParam);
+
+      SDL_SetClipboardText (psText->c_str ());
+
+      delete psText;
+   }
+
    RUBIDIUM_RML_SYSTEM () :
       m_pLogger (nullptr),
       m_tpStart (std::chrono::steady_clock::now ())

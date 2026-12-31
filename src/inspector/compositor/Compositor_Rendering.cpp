@@ -36,12 +36,13 @@ R"rml(
 <div class="comp-row"><div class="comp-label">Scene</div><div class="comp-value" id="comp-val-render-scene-last">--</div><div class="comp-unit">ms</div><div class="comp-value" id="comp-val-render-scene-trend">--</div><div class="comp-unit">ms</div><div class="comp-copy">&#xE14D;</div></div>
 <div class="comp-row"><div class="comp-label">Submit</div><div class="comp-value" id="comp-val-render-submit-last">--</div><div class="comp-unit">ms</div><div class="comp-value" id="comp-val-render-submit-trend">--</div><div class="comp-unit">ms</div><div class="comp-copy">&#xE14D;</div></div>
 <div class="comp-row"><div class="comp-label">Render</div><div class="comp-value" id="comp-val-render-render-last">--</div><div class="comp-unit">ms</div><div class="comp-value" id="comp-val-render-render-trend">--</div><div class="comp-unit">ms</div><div class="comp-copy">&#xE14D;</div></div>
+<div class="comp-row"><div class="comp-label">GPU</div><div class="comp-value" id="comp-val-render-gpu-last">--</div><div class="comp-unit">ms</div><div class="comp-value" id="comp-val-render-gpu-trend">--</div><div class="comp-unit">ms</div><div class="comp-copy">&#xE14D;</div></div>
 <div class="comp-row"><div class="comp-label">Publish</div><div class="comp-value" id="comp-val-render-publish-last">--</div><div class="comp-unit">ms</div><div class="comp-value" id="comp-val-render-publish-trend">--</div><div class="comp-unit">ms</div><div class="comp-copy">&#xE14D;</div></div>
 </div>
 )rml";
 
 // A cell's id is "comp-val-render-<value>-<window>".
-static const char* const s_asValue[IW_COMPOSITOR_RENDERING::kVALUE_COUNT]   = { "display", "compositor", "size", "spheres", "curves", "meshes", "tick", "input", "scene", "submit", "render", "publish", };
+static const char* const s_asValue[IW_COMPOSITOR_RENDERING::kVALUE_COUNT]   = { "display", "compositor", "size", "spheres", "curves", "meshes", "tick", "input", "scene", "submit", "render", "gpu", "publish", };
 static const char* const s_asWindow[IW_COMPOSITOR_RENDERING::kWINDOW_COUNT] = { "last", "trend", };
 
 // The decimals each row shows in each window; the last frame's counts are whole.
@@ -53,6 +54,7 @@ static const int s_anDecimal[IW_COMPOSITOR_RENDERING::kVALUE_COUNT][IW_COMPOSITO
    { 0, 1, },
    { 0, 1, },
    { 0, 1, },
+   { 2, 2, },
    { 2, 2, },
    { 2, 2, },
    { 2, 2, },
@@ -88,6 +90,7 @@ static double Window_Value (const SNEEZE::VIEWPORT::RENDERING_WINDOW& Window, in
    case IW_COMPOSITOR_RENDERING::kVALUE_SCENE:      dResult = Window.dScene;        break;
    case IW_COMPOSITOR_RENDERING::kVALUE_SUBMIT:     dResult = Window.dSubmit;       break;
    case IW_COMPOSITOR_RENDERING::kVALUE_RENDER:     dResult = Window.dRender;       break;
+   case IW_COMPOSITOR_RENDERING::kVALUE_GPU:        dResult = Window.dGpu;          break;
    case IW_COMPOSITOR_RENDERING::kVALUE_PUBLISH:    dResult = Window.dPublish;      break;
    default:                                                                         break;
    }
@@ -200,6 +203,7 @@ nlohmann::ordered_json IW_COMPOSITOR_RENDERING::Json () const
       jColumn["dTime_Scene"]      = Window_Shown.dScene;
       jColumn["dTime_Submit"]     = Window_Shown.dSubmit;
       jColumn["dTime_Render"]     = Window_Shown.dRender;
+      jColumn["dTime_Gpu"]        = Window_Shown.dGpu;
       jColumn["dTime_Publish"]    = Window_Shown.dPublish;
 
       jResult[s_asColumn[nWindow]] = jColumn;
