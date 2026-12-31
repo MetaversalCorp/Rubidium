@@ -16,6 +16,7 @@
 #define RUBIDIUM_SHELL_APPFRAME_H
 
 #define WM_LAUNCH                                         (WM_USER + 150)
+#define COPYDATA_LAUNCH                                   0x4D534631   // WM_COPYDATA dwData: a file:// URL for the running instance to open
 
 namespace RUBIDIUM 
 {

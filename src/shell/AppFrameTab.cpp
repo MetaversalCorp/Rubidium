@@ -205,7 +205,7 @@ APPFRAMETAB_NATIVE::~APPFRAMETAB_NATIVE ()
    delete m_pCtxHost;
 }
 
-bool APPFRAMETAB_NATIVE::Init (HWND hwndParent, int nX, int nY, int nWidth, int nHeight, SNEEZE::CONTEXT::eSESSION eSession)
+bool APPFRAMETAB_NATIVE::Init (HWND hwndParent, int nX, int nY, int nWidth, int nHeight, SNEEZE::CONTEXT::eSESSION eSession, const std::string& sUrl)
 {
    bool bResult = false;
 
@@ -233,7 +233,7 @@ bool APPFRAMETAB_NATIVE::Init (HWND hwndParent, int nX, int nY, int nWidth, int 
 
       nlohmann::json jSettings = APPNATIVE::GetInstance ()->Settings ();
 
-      m_sUrl      = jSettings["homepage"];
+      m_sUrl      = sUrl.empty () ? jSettings["homepage"].get<std::string> () : sUrl;
       m_eSession  = eSession;
 
       APPNATIVE::GetInstance ()->UrlHistory_Add (m_sUrl);

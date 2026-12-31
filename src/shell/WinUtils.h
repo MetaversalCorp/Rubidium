@@ -34,6 +34,12 @@ namespace RUBIDIUM
       // Absolute UTF-8 path to the regular face of an installed family. Empty if not found.
       static std::string FontFilePath (const std::string& sFontFamily);
 
+      // Percent-encoded file:// URL of a path, made absolute against the current directory. Empty if the path is unusable.
+      static std::string FileUrl (const wchar_t* pPath);
+
+      // True when sUrl has the form FileUrl produces.
+      static bool IsFileUrl (const std::string& sUrl);
+
       static void SetMenuItemState (HMENU hMenu, UINT uItem, bool enabled);
       static void RectCenterBox (RECT& rcBox, const RECT& rcBound);
    };

@@ -297,6 +297,93 @@ std::string WINUTILS::FontFilename (const std::string& sFontFamily)
    return sResult;
 }
 
+static constexpr char   FILEURL_PREFIX[]    = "file://";
+static constexpr size_t FILEURL_PREFIX_SIZE = sizeof (FILEURL_PREFIX) - 1;
+static constexpr size_t FILEURL_SIZE_MAX    = 3 * 3 * 32768;   // longest Windows path, every UTF-8 byte percent-encoded
+
+static bool IsFileUrlChar (char cChar)
+{
+   return (cChar >= 'a'  &&  cChar <= 'z')  ||  (cChar >= 'A'  &&  cChar <= 'Z')  ||  (cChar >= '0'  &&  cChar <= '9')
+      ||  cChar == '-'  ||  cChar == '.'  ||  cChar == '_'  ||  cChar == '~'  ||  cChar == '/'  ||  cChar == ':';
+}
+
+static bool IsHexChar (char cChar)
+{
+   return (cChar >= '0'  &&  cChar <= '9')  ||  (cChar >= 'A'  &&  cChar <= 'F')  ||  (cChar >= 'a'  &&  cChar <= 'f');
+}
+
+std::string WINUTILS::FileUrl (const wchar_t* pPath)
+{
+   static const char szHex[] = "0123456789ABCDEF";
+
+   std::string sResult;
+   DWORD       dwLength = (pPath  &&  pPath[0] != L'\0') ? GetFullPathNameW (pPath, 0, nullptr, nullptr) : 0;
+
+   if (dwLength > 0)
+   {
+      std::wstring wsPath (dwLength, L'\0');
+
+      dwLength = GetFullPathNameW (pPath, dwLength, wsPath.data (), nullptr);
+
+      if (dwLength > 0  &&  dwLength < wsPath.size ())
+      {
+         std::string sPath = WideToUtf8 (wsPath.c_str ());
+
+         std::replace (sPath.begin (), sPath.end (), '\\', '/');
+
+         if (sPath.compare (0, 8, "//?/UNC/") == 0)
+            sPath = "//" + sPath.substr (8);
+         else if (sPath.compare (0, 4, "//?/") == 0)
+            sPath = sPath.substr (4);
+
+         bool bDrive = (sPath.size () > 3  &&  sPath[1] == ':'  &&  sPath[2] == '/');
+         bool bShare = (sPath.size () > 2  &&  sPath[0] == '/'  &&  sPath[1] == '/'  &&  sPath.compare (0, 4, "//./") != 0);
+
+         if (bDrive  ||  bShare)
+         {
+            sResult = FILEURL_PREFIX;
+
+            if (bDrive)
+               sResult += '/';
+            else
+               sPath.erase (0, 2);
+
+            for (char cChar : sPath)
+            {
+               if (IsFileUrlChar (cChar))
+                  sResult += cChar;
+               else
+               {
+                  sResult += '%';
+                  sResult += szHex[(static_cast<unsigned char> (cChar) >> 4) & 0x0F];
+                  sResult += szHex[static_cast<unsigned char> (cChar) & 0x0F];
+               }
+            }
+         }
+      }
+   }
+
+   return sResult;
+}
+
+bool WINUTILS::IsFileUrl (const std::string& sUrl)
+{
+   bool bResult = (sUrl.size () > FILEURL_PREFIX_SIZE  &&  sUrl.size () <= FILEURL_SIZE_MAX  &&  sUrl.compare (0, FILEURL_PREFIX_SIZE, FILEURL_PREFIX) == 0);
+
+   for (size_t nIz = FILEURL_PREFIX_SIZE; bResult  &&  nIz < sUrl.size (); nIz++)
+   {
+      if (sUrl[nIz] == '%')
+      {
+         bResult = (nIz + 2 < sUrl.size ()  &&  IsHexChar (sUrl[nIz + 1])  &&  IsHexChar (sUrl[nIz + 2])  &&  sUrl.compare (nIz + 1, 2, "00") != 0);
+         nIz    += 2;
+      }
+      else
+         bResult = IsFileUrlChar (sUrl[nIz]);
+   }
+
+   return bResult;
+}
+
 void WINUTILS::SetMenuItemState (HMENU hMenu, UINT uItem, bool enabled)
 {
    MENUITEMINFO mi = {};

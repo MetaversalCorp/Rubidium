@@ -39,6 +39,9 @@ static constexpr char* g_szLogLevels[LOGGER::kLOGLEVEL_COUNT] = { "trace", "info
 // running clock (the inspector's Compositor tab, the Settings time) refresh.
 static constexpr DWORD IDLE_WAKE_MS = 100;
 
+static constexpr DWORD LAUNCH_WAIT_MS = 15000;
+static constexpr DWORD LAUNCH_POLL_MS = 100;
+
 static std::string GetAppDataDir ()
 {
    std::string sPath;
@@ -71,16 +74,14 @@ public:
       m_hAccel                (NULL),
       m_pSneeze               (nullptr),
       m_pAppFrame_Active      (nullptr),
-      m_pAppFrame_ActiveLast  (nullptr)
+      m_pAppFrame_ActiveLast  (nullptr),
+      m_bLaunched             (false)
    {
-      HWND hWnd;
-
       if ((m_hMutex = CreateMutexA (NULL, TRUE, PRODUCT_MUTEX)) != NULL)
       {
          if (GetLastError () == ERROR_ALREADY_EXISTS)
          {
-            if ((hWnd = FindWindowA (PRODUCT_WINDOW_CLASS, NULL)) != NULL)
-               PostMessageA (hWnd, WM_LAUNCH, 0, 0);
+            m_bLaunched = true;
 
             CloseHandle (m_hMutex);
             m_hMutex = NULL;
@@ -97,11 +98,51 @@ public:
       }
    }
 
+   // --- SINGLE INSTANCE
+
+   // Hands this launch to the instance already running.
+   void Launch_Forward ()
+   {
+      HWND  hWnd        = FindWindowA (PRODUCT_WINDOW_CLASS, NULL);
+      DWORD dwProcessId = 0;
+
+      // The other instance holds the mutex before it has a window, so a file
+      // opened while it starts waits for one.
+      for (DWORD dwWaited = 0; hWnd == NULL  &&  !m_sUrl_Launch.empty ()  &&  dwWaited < LAUNCH_WAIT_MS; dwWaited += LAUNCH_POLL_MS)
+      {
+         Sleep (LAUNCH_POLL_MS);
+         hWnd = FindWindowA (PRODUCT_WINDOW_CLASS, NULL);
+      }
+
+      if (hWnd != NULL)
+      {
+         GetWindowThreadProcessId (hWnd, &dwProcessId);
+         AllowSetForegroundWindow (dwProcessId);
+
+         if (m_sUrl_Launch.empty ())
+            PostMessageA (hWnd, WM_LAUNCH, 0, 0);
+         else
+         {
+            COPYDATASTRUCT CopyDataStruct = {};
+            DWORD_PTR      dwResult       = 0;
+
+            CopyDataStruct.dwData = COPYDATA_LAUNCH;
+            CopyDataStruct.cbData = static_cast<DWORD> (m_sUrl_Launch.size ());
+            CopyDataStruct.lpData = m_sUrl_Launch.data ();
+
+            SendMessageTimeoutA (hWnd, WM_COPYDATA, 0, reinterpret_cast<LPARAM> (&CopyDataStruct), SMTO_ABORTIFHUNG, LAUNCH_WAIT_MS, &dwResult);
+         }
+      }
+   }
+
    // --- APPFRAME LIST MANAGEMENT
 
-   bool Window_Create (APPFRAME* pAppFrame_From, SNEEZE::CONTEXT::eSESSION eSession)
+   bool Window_Create (APPFRAME* pAppFrame_From, SNEEZE::CONTEXT::eSESSION eSession, const std::string& sUrl = "")
    {
-      APPFRAME* pAppFrame = new APPFRAME_NATIVE (this, m_pSneeze, m_pApp->Logger ());
+      APPFRAME_NATIVE* pAppFrame_Native = new APPFRAME_NATIVE (this, m_pSneeze, m_pApp->Logger ());
+      APPFRAME*        pAppFrame        = pAppFrame_Native;
+
+      pAppFrame_Native->Url_Launch (sUrl);
 
       m_apAppFrame.push_back (pAppFrame);
 
@@ -225,6 +266,9 @@ public:
       INITCOMMONCONTROLSEX iccex;
       SNEEZE::ENGINE::CONFIG Config;
 
+      if (m_bLaunched)
+         Launch_Forward ();
+
       if (m_hMutex != NULL)
       {
          if (SetProcessDpiAwarenessContext (DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) != FALSE)
@@ -270,7 +314,7 @@ public:
 
                         if (LoadFonts ())
                         {
-                           if (Window_Create (nullptr, SNEEZE::CONTEXT::kSESSION_PERSISTENT))
+                           if (Window_Create (nullptr, SNEEZE::CONTEXT::kSESSION_PERSISTENT, m_sUrl_Launch))
                            {
                               if (m_pApp->CreateUpdater (this))
                               {
@@ -446,6 +490,8 @@ public:
    std::vector<APPFRAME*>     m_apAppFrame;
    APPFRAME*                  m_pAppFrame_Active;
    APPFRAME*                  m_pAppFrame_ActiveLast;
+   bool                       m_bLaunched;
+   std::string                m_sUrl_Launch;
 };
 
 APPNATIVE* APPNATIVE::GetInstance ()
@@ -468,4 +514,9 @@ APPNATIVE::~APPNATIVE ()
 int APPNATIVE::Run () 
 { 
    return m_pImpl->Run (); 
+}
+
+void APPNATIVE::Url_Launch (const std::string& sUrl)
+{
+   m_pImpl->m_sUrl_Launch = sUrl;
 }

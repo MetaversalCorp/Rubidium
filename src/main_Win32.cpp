@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include "shell/App.h"
+#include "shell/WinUtils.h"
 #include "cli/MsfCli.h"
 
 // REMOVE THIS
@@ -66,6 +67,18 @@ int WINAPI WinMain (_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, 
          freopen_s (&pConsole, "CONOUT$", "w", stderr);
       }
 #endif
+
+      // Explorer passes the .msf file the user opened as the first argument.
+      int     nArgc  = 0;
+      LPWSTR* aArgvW = CommandLineToArgvW (GetCommandLineW (), &nArgc);
+
+      if (aArgvW)
+      {
+         if (nArgc > 1  &&  aArgvW[1][0] != L'-')
+            pApp->Url_Launch (RUBIDIUM::WINUTILS::FileUrl (aArgvW[1]));
+
+         LocalFree (aArgvW);
+      }
 
       nResult = pApp->Run ();
    }
