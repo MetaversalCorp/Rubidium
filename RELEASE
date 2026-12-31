@@ -6,6 +6,12 @@ Rubidium is a *metaverse browser* built on *Sneeze*, the open-source metaverse b
 
 ## New since version 0.5.0
 
+**Heads-up display**
+- Each tab can show a heads-up display over its scene. On Windows, the menu's "Show HUD" turns it on or off. It is off by default, and the choice is saved.
+- Clicking the HUD takes the pointer, so the scene does not move. Typing goes into a HUD field, or into a text field on a panel in the scene. On Linux, macOS, Android, and Quest, an on-screen keyboard appears for those fields.
+- Reloading a tab, or opening another fabric in it, keeps the last picture on screen until the next view is ready.
+- What the HUD shows is sample content for now. Search, notices, friends, and the other windows are not connected to live fabrics yet.
+
 **Open local fabrics**
 - On Windows, the installer associates .msf files with Rubidium. Double-click a fabric, or pass its path on the command line, to open it. If Rubidium is already running, the file opens in a new tab.
 - A fabric opened from a local file can read that file's folder, and everything beneath it. Fabrics loaded from the web get no local access.
@@ -124,6 +130,7 @@ The terrestrial local axes have not changed: right-handed, in meters, with +X ea
 - Open multiple browser tabs and windows, each with its own independent view
 - Explore the solar system, and control its time, spread, and lighting
 - Peek under the hood with the built-in developer inspector window -- press `F12`
+- On Windows, turn on the heads-up display from the menu's "Show HUD"
 - Sign, verify, and convert metaverse spatial fabric (.msf) files from the command line (see below)
 - Stay current with automatic updates as new versions ship
 
@@ -131,7 +138,7 @@ The terrestrial local axes have not changed: right-handed, in meters, with +X ea
 Rubidium is at the very beginning of its journey, and this release is an early preview:
 - The solar system is a demonstration fabric -- it was created for development purposes, but will grow into a fully featured destination as the browser matures
 - Discovery is *address-based* for now; *proximity-based* discovery -- connecting to what is near you rather than typing an address -- is on the roadmap
-- In-world labels are limited to celestial bodies, and there is no heads-up display yet
+- In-world labels are limited to celestial bodies. The heads-up display is an early preview, and its content is sample data rather than live fabric services
 - VR and AR (via OpenXR) are coming, but are not ready for use in this build
 - Fabric-authoring tools are still taking shape
 
