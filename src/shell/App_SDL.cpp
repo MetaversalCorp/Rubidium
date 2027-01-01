@@ -251,8 +251,6 @@ namespace
    }
 }
 
-static const char* g_szLogLevels[LOGGER::kLOGLEVEL_COUNT] = { "trace", "info", "warning", "error", "off" };
-
 namespace
 {
    bool IsMovementKey (SDL_Keycode Key)
@@ -619,31 +617,18 @@ public:
 
    int Run ()
    {
-      SNEEZE::ENGINE::CONFIG Config;
-
       g_pPrevTerminate = std::set_terminate (&OnTerminate);
 
       int nResult = 0;
-
-      int nLevel;
-      nlohmann::json jSettings = m_pApp->Settings ();
-
-      std::string sLevel = jSettings["logger"]["level"];
-      for (nLevel = 0; nLevel < LOGGER::kLOGLEVEL_COUNT && sLevel.compare (g_szLogLevels[nLevel]) != 0; nLevel++);
-      m_pApp->Logger ()->LogLevel (static_cast<LOGGER::eLOGLEVEL> (nLevel));
 
       m_pApp->Logger ()->Log (LOGGER::kLOGLEVEL_Info, "App", std::string (PRODUCT_NAME) + " " + std::string (RUBIDIUM_VERSION));
 
       m_pSneeze = new SNEEZE::ENGINE (m_pApp);
 
-      Config.bGuides_Body  = jSettings["developer"]["guides"]["body"];
-      Config.bGuides_Orbit = jSettings["developer"]["guides"]["orbit"];
-      Config.bLabels_Body  = jSettings["developer"]["labels"]["body"];
-      Config.bHud          = jSettings["developer"]["hud"];
-      Config.Default       = m_pApp->User_Default ();
-
-      if (m_pSneeze->Initialize (Config))
+      if (m_pSneeze->Initialize ())
       {
+         m_pApp->Storage_Open (m_pSneeze);
+
          OnBeforeSDLInit (m_pApp->Logger ());
 
          if (SDL_Init (SDL_INIT_VIDEO))
@@ -681,6 +666,8 @@ public:
             SDL_Quit ();
          }
          else m_pApp->Logger ()->Log (LOGGER::kLOGLEVEL_Error, "App", std::string ("SDL_Init failed: ") + SDL_GetError ());
+
+         m_pApp->Storage_Close ();
       }
       else m_pApp->Logger ()->Log (LOGGER::kLOGLEVEL_Error, "App", "Failed to initialize Sneeze engine");
 

@@ -33,7 +33,8 @@
 
 using namespace RUBIDIUM;
 
-static constexpr char* g_szLogLevels[LOGGER::kLOGLEVEL_COUNT] = { "trace", "info", "warning", "error", "off" };
+// REMOVE THIS
+#define TEMPORARY_CONSOLE_WINDOW
 
 // The loop wakes at least this often with no input, so windows that show a
 // running clock (the inspector's Compositor tab, the Settings time) refresh.
@@ -259,12 +260,24 @@ public:
       return bResult;
    }
 
+   // Fails, as it should, when WinMain attached to the console that launched us.
+   void Console_Open ()
+   {
+#ifdef TEMPORARY_CONSOLE_WINDOW
+      if (m_pApp->Storage_Get (SNEEZE::kSILO_SCOPE_PERMANENT_DEVICE, "developer.console", false).get<bool> ()  &&  AllocConsole () != FALSE)
+      {
+         ::FILE* pConsole;
+         freopen_s (&pConsole, "CONOUT$", "w", stdout);
+         freopen_s (&pConsole, "CONOUT$", "w", stderr);
+      }
+#endif
+   }
+
    int Run ()
    {
       int nResult = 0;
       WNDCLASSEXW WndClassExW = { 0 };
       INITCOMMONCONTROLSEX iccex;
-      SNEEZE::ENGINE::CONFIG Config;
 
       if (m_bLaunched)
          Launch_Forward ();
@@ -288,25 +301,16 @@ public:
 
                if (RegisterClassExW (&WndClassExW) != 0)
                {
-                  int nLevel;
-                  nlohmann::json jSettings = m_pApp->Settings ();
-
-                  std::string sLevel = jSettings["logger"]["level"];
-                  for (nLevel = 0; nLevel < LOGGER::kLOGLEVEL_COUNT && sLevel.compare (g_szLogLevels[nLevel]) != 0; nLevel++);
-                  m_pApp->Logger ()->LogLevel (static_cast<LOGGER::eLOGLEVEL> (nLevel));
-
                   m_pApp->Logger ()->Log (LOGGER::kLOGLEVEL_Info, "App", std::string (PRODUCT_NAME) + " " + std::string (RUBIDIUM_VERSION));
 
                   m_pSneeze = new SNEEZE::ENGINE (m_pApp);
 
-                  Config.bGuides_Body  = jSettings["developer"]["guides"]["body"];
-                  Config.bGuides_Orbit = jSettings["developer"]["guides"]["orbit"];
-                  Config.bLabels_Body  = jSettings["developer"]["labels"]["body"];
-                  Config.bHud          = jSettings["developer"]["hud"];
-                  Config.Default       = m_pApp->User_Default ();
-
-                  if (m_pSneeze->Initialize (Config))
+                  if (m_pSneeze->Initialize ())
                   {
+                     m_pApp->Storage_Open (m_pSneeze);
+
+                     Console_Open ();
+
                      if (SDL_Init (SDL_INIT_VIDEO))
                      {
                         RubidiumRmlSystem_Install (m_pApp->Logger ());
@@ -335,6 +339,8 @@ public:
                         SDL_Quit ();
                      }
                      else m_pApp->Logger ()->Log (LOGGER::kLOGLEVEL_Error, "App", std::string ("SDL_Init failed: ") + SDL_GetError ());
+
+                     m_pApp->Storage_Close ();
                   }
                   else m_pApp->Logger ()->Log (LOGGER::kLOGLEVEL_Error, "App", "Failed to initialize Sneeze engine");
 
@@ -377,13 +383,13 @@ public:
       }
       else
       {
-         nlohmann::json jSettings = m_pApp->Settings ();
+         nlohmann::json jWindow = m_pApp->Storage_Get (SNEEZE::kSILO_SCOPE_PERMANENT_DEVICE, "window.browser", nlohmann::json::object ());
 
-         nX           = jSettings["window"].value ("x", 100);
-         nY           = jSettings["window"].value ("y", 100);
-         nWidth       = jSettings["window"].value ("width", 1280);
-         nHeight      = jSettings["window"].value ("height", 720);
-         bMaximized   = jSettings["window"].value ("maximized", false);
+         nX           = jWindow.value ("x", 100);
+         nY           = jWindow.value ("y", 100);
+         nWidth       = jWindow.value ("width", 1280);
+         nHeight      = jWindow.value ("height", 720);
+         bMaximized   = jWindow.value ("maximized", false);
       }
    }
 
@@ -405,7 +411,7 @@ public:
          {
             RECT Rect = WindowPlacement.rcNormalPosition;
 
-            m_pApp->Settings ("/window", { {"x", Rect.left}, {"y", Rect.top}, {"width", Rect.right - Rect.left}, {"height", Rect.bottom - Rect.top}, {"maximized", WindowPlacement.showCmd == SW_SHOWMAXIMIZED} });
+            m_pApp->Storage_Set (SNEEZE::kSILO_SCOPE_PERMANENT_DEVICE, "window.browser", { {"x", Rect.left}, {"y", Rect.top}, {"width", Rect.right - Rect.left}, {"height", Rect.bottom - Rect.top}, {"maximized", WindowPlacement.showCmd == SW_SHOWMAXIMIZED} });
          }
 
          PostQuitMessage (0);

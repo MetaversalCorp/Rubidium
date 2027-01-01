@@ -500,7 +500,7 @@ void APPFRAME_SDL::Chrome_OnUrlSubmit (const std::string& sUrl)
 {
    if (m_nTabIx_Active >= 0)
    {
-      APPNATIVE::GetInstance ()->UrlHistory_Add (sUrl);
+      APPNATIVE::GetInstance ()->UrlHistory_Add (sUrl, m_eSession);
       m_apTab[m_nTabIx_Active]->Url (sUrl);
       FrameTabsRefresh ();
    }
@@ -508,7 +508,7 @@ void APPFRAME_SDL::Chrome_OnUrlSubmit (const std::string& sUrl)
 
 std::vector<std::string> APPFRAME_SDL::Chrome_UrlHistory (const std::string& sQuery) const
 {
-   return APPNATIVE::GetInstance ()->UrlHistory_Match (sQuery);
+   return APPNATIVE::GetInstance ()->UrlHistory_Match (sQuery, m_eSession);
 }
 
 void APPFRAME_SDL::Chrome_OnExit ()
@@ -537,7 +537,7 @@ void APPFRAME_SDL::Chrome_OnSetLogLevel (int nLevel)
 
       m_pLogger->LogLevel (eLevel);
 
-      APPNATIVE::GetInstance ()->Settings ("/logger/level", s_szLogLevels[nLevel]);
+      APPNATIVE::GetInstance ()->Storage_Set (SNEEZE::kSILO_SCOPE_PERMANENT_DEVICE, "logger.level", s_szLogLevels[nLevel]);
    }
 }
 

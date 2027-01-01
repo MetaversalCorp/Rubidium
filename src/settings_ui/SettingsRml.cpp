@@ -731,12 +731,12 @@ div.defaults-note
 
    static void OnGeometryChanged (int nX, int nY, int nWidth, int nHeight, bool bMaximized, void* pUserData)
    {
-      APPNATIVE::GetInstance ()->Settings ("/settings_window", { {"x", nX}, {"y", nY}, {"width", nWidth}, {"height", nHeight}, {"maximized", bMaximized} });
+      APPNATIVE::GetInstance ()->Storage_Set (SNEEZE::kSILO_SCOPE_PERMANENT_DEVICE, "window.settings", { {"x", nX}, {"y", nY}, {"width", nWidth}, {"height", nHeight}, {"maximized", bMaximized} });
    }
 
    std::string HomeUrl () const
    {
-      return APPNATIVE::GetInstance ()->Settings ().value ("homepage", std::string (PRODUCT_HOME_URL));
+      return APPNATIVE::GetInstance ()->Storage_Get (SNEEZE::kSILO_SCOPE_PERMANENT_USER, "homepage", PRODUCT_HOME_URL).get<std::string> ();
    }
 
    static std::string LogoPath ()
@@ -766,7 +766,7 @@ div.defaults-note
       bool   bResult = false;
       size_t nPos;
 
-      nlohmann::json jWnd    = APPNATIVE::GetInstance ()->Settings ()["settings_window"];
+      nlohmann::json jWnd    = APPNATIVE::GetInstance ()->Storage_Get (SNEEZE::kSILO_SCOPE_PERMANENT_DEVICE, "window.settings", nlohmann::json::object ());
       int            nWidth  = jWnd.value ("width",  1280);
       int            nHeight = jWnd.value ("height",  720);
 
@@ -1216,8 +1216,8 @@ div.defaults-note
    }
 
    // Save the tab's ambient, zoom, spread, time scale and trail length as the
-   // user's defaults: written to settings.json and handed to the engine, which
-   // uses them for any fabric that does not author its own.
+   // user's defaults. The engine keeps them, and uses them for any fabric that
+   // does not author its own.
    void SaveDefaults ()
    {
       SNEEZE::VIEWPORT* pViewport = Viewport ();
@@ -1239,8 +1239,6 @@ div.defaults-note
          Default.bTrailLength = true;
          Default.fTrailLength = pViewport->TrailLength ();
 
-         APPNATIVE::GetInstance ()->User_Default (Default);
-
          pEngine->GetConfig (Config);
          Config.Default = Default;
          pEngine->SetConfig (Config);
@@ -1261,8 +1259,6 @@ div.defaults-note
       {
          SNEEZE::ENGINE*        pEngine = pViewport->Engine ();
          SNEEZE::ENGINE::CONFIG Config;
-
-         APPNATIVE::GetInstance ()->User_Default (SNEEZE::ENGINE::USER_DEFAULT ());
 
          pEngine->GetConfig (Config);
          Config.Default = SNEEZE::ENGINE::USER_DEFAULT ();
@@ -1289,7 +1285,7 @@ div.defaults-note
       {
          std::string sTrimmed = sNew.substr (nFirst, nLast - nFirst + 1);
 
-         APPNATIVE::GetInstance ()->Settings ("/homepage", sTrimmed);
+         APPNATIVE::GetInstance ()->Storage_Set (SNEEZE::kSILO_SCOPE_PERMANENT_USER, "homepage", sTrimmed);
          m_pHomeValue->SetInnerRML (UTILS::Escape (sTrimmed));
       }
 

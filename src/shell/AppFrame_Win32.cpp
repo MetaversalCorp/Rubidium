@@ -247,7 +247,10 @@ public:
 
    bool Init (HWND hWnd)
    {
-      nlohmann::json jSettings = APPNATIVE::GetInstance ()->Settings ();
+      SNEEZE::ENGINE::CONFIG Config;
+      bool                   bConsole = APPNATIVE::GetInstance ()->Storage_Get (SNEEZE::kSILO_SCOPE_PERMANENT_DEVICE, "developer.console", false).get<bool> ();
+
+      m_pSneeze->GetConfig (Config);
 
       m_hWnd = hWnd;
 
@@ -323,11 +326,11 @@ public:
       AppendMenuA (m_hPopupMenu, MF_SEPARATOR, 0, nullptr);
       AppendMenuA (m_hPopupMenu, MF_STRING, IDM_EXIT, "Exit");
 
-      CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_WINDOW,       jSettings["developer"].value ("console", false) ? MF_CHECKED : MF_UNCHECKED);
-      CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_GUIDES_ORBIT, jSettings["developer"]["guides"].value ("orbit", false) ? MF_CHECKED : MF_UNCHECKED);
-      CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_GUIDES_BODY,  jSettings["developer"]["guides"].value ("body", false) ? MF_CHECKED : MF_UNCHECKED);
-      CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_LABELS_BODY,  jSettings["developer"]["labels"].value ("body", true) ? MF_CHECKED : MF_UNCHECKED);
-      CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_HUD,          jSettings["developer"].value ("hud", false) ? MF_CHECKED : MF_UNCHECKED);
+      CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_WINDOW,       bConsole             ? MF_CHECKED : MF_UNCHECKED);
+      CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_GUIDES_ORBIT, Config.bGuides_Orbit ? MF_CHECKED : MF_UNCHECKED);
+      CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_GUIDES_BODY,  Config.bGuides_Body  ? MF_CHECKED : MF_UNCHECKED);
+      CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_LABELS_BODY,  Config.bLabels_Body  ? MF_CHECKED : MF_UNCHECKED);
+      CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_HUD,          Config.bHud          ? MF_CHECKED : MF_UNCHECKED);
 
       UpdateLogLevelMenu ();
 
@@ -908,7 +911,7 @@ public:
    {
       m_pAppFrame->m_pLogger->LogLevel (Level);
 
-      APPNATIVE::GetInstance ()->Settings ("/logger/level", g_szLogLevels[Level]);
+      APPNATIVE::GetInstance ()->Storage_Set (SNEEZE::kSILO_SCOPE_PERMANENT_DEVICE, "logger.level", g_szLogLevels[Level]);
    }
 
    void ToggleInspector ()
@@ -974,12 +977,11 @@ public:
 
    void DeveloperWindow ()
    {
-      nlohmann::json jSettings = APPNATIVE::GetInstance ()->Settings ();
-      bool bConsole = jSettings["developer"].value ("console", false);
+      bool bConsole = APPNATIVE::GetInstance ()->Storage_Get (SNEEZE::kSILO_SCOPE_PERMANENT_DEVICE, "developer.console", false).get<bool> ();
 
       CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_WINDOW, !bConsole ? MF_CHECKED : MF_UNCHECKED);
 
-      APPNATIVE::GetInstance ()->Settings ("/developer/console", !bConsole);
+      APPNATIVE::GetInstance ()->Storage_Set (SNEEZE::kSILO_SCOPE_PERMANENT_DEVICE, "developer.console", !bConsole);
    }
 
    void DeveloperGuidesOrbit ()
@@ -988,14 +990,9 @@ public:
 
       m_pSneeze->GetConfig (Config);
 
-      nlohmann::json jSettings = APPNATIVE::GetInstance ()->Settings ();
-      Config.bGuides_Orbit = jSettings["developer"]["guides"].value ("orbit", false);
-
       Config.bGuides_Orbit = !Config.bGuides_Orbit;
 
       CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_GUIDES_ORBIT, Config.bGuides_Orbit ? MF_CHECKED : MF_UNCHECKED);
-
-      APPNATIVE::GetInstance ()->Settings ("/developer/guides/orbit", Config.bGuides_Orbit);
 
       m_pSneeze->SetConfig (Config);
    }
@@ -1006,14 +1003,9 @@ public:
 
       m_pSneeze->GetConfig (Config);
 
-      nlohmann::json jSettings = APPNATIVE::GetInstance ()->Settings ();
-      Config.bGuides_Body = jSettings["developer"]["guides"].value ("body", false);
-
       Config.bGuides_Body = !Config.bGuides_Body;
 
       CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_GUIDES_BODY, Config.bGuides_Body ? MF_CHECKED : MF_UNCHECKED);
-
-      APPNATIVE::GetInstance ()->Settings ("/developer/guides/body", Config.bGuides_Body);
 
       m_pSneeze->SetConfig (Config);
    }
@@ -1024,14 +1016,9 @@ public:
 
       m_pSneeze->GetConfig (Config);
 
-      nlohmann::json jSettings = APPNATIVE::GetInstance ()->Settings ();
-      Config.bLabels_Body = jSettings["developer"]["labels"].value ("body", true);
-
       Config.bLabels_Body = !Config.bLabels_Body;
 
       CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_LABELS_BODY, Config.bLabels_Body ? MF_CHECKED : MF_UNCHECKED);
-
-      APPNATIVE::GetInstance ()->Settings ("/developer/labels/body", Config.bLabels_Body);
 
       m_pSneeze->SetConfig (Config);
    }
@@ -1042,14 +1029,9 @@ public:
 
       m_pSneeze->GetConfig (Config);
 
-      nlohmann::json jSettings = APPNATIVE::GetInstance ()->Settings ();
-      Config.bHud = jSettings["developer"].value ("hud", false);
-
       Config.bHud = !Config.bHud;
 
       CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_HUD, Config.bHud ? MF_CHECKED : MF_UNCHECKED);
-
-      APPNATIVE::GetInstance ()->Settings ("/developer/hud", Config.bHud);
 
       m_pSneeze->SetConfig (Config);
    }
@@ -1697,7 +1679,7 @@ public:
       {
          std::string sLocal = sUrl;
 
-         APPNATIVE::GetInstance ()->UrlHistory_Add (sLocal);
+         APPNATIVE::GetInstance ()->UrlHistory_Add (sLocal, m_eSession);
          m_pAppFrameTab[m_nTabIx_Active]->Url (sLocal);
       }
    }
@@ -1791,11 +1773,11 @@ public:
          std::string sQuery;
 
          GetEditUrl (sQuery);
-         m_asUrlPopup = APPNATIVE::GetInstance ()->UrlHistory_Match (sQuery);
+         m_asUrlPopup = APPNATIVE::GetInstance ()->UrlHistory_Match (sQuery, m_eSession);
       }
       else
       {
-         m_asUrlPopup = APPNATIVE::GetInstance ()->UrlHistory ();
+         m_asUrlPopup = APPNATIVE::GetInstance ()->UrlHistory (m_eSession);
       }
 
       if (m_hUrlPopup  &&  !m_asUrlPopup.empty ()  &&  m_nUrlRowHeight > 0)

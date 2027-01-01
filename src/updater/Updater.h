@@ -68,7 +68,7 @@ namespace RUBIDIUM
       bool PendingReleaseNotes (std::string& sVersion, std::string& sNotes);
       void ClearReleaseNotes ();
 
-      // Persisted copy in settings.json for the ellipsis menu. Saved whenever
+      // Kept in the browser's storage for the ellipsis menu. Saved whenever
       // notes are obtained; EnsureReleaseNotesCached () fetches from the CDN
       // manifest when the saved copy is missing or stale.
       void SaveReleaseNotes (const std::string& sVersion, const std::string& sNotes);

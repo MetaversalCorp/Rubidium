@@ -50,17 +50,10 @@ int WINAPI WinMain (_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, 
       RUBIDIUM::APPNATIVE* pApp = RUBIDIUM::APPNATIVE::GetInstance ();
 
 #ifdef TEMPORARY_CONSOLE_WINDOW
-      nlohmann::json jSettings = pApp->Settings ();
-
-      bool bConsole = jSettings["developer"].value ("console", false);
-
       // When launched from cmd, reuse that console so "cmd /k Rubidium.exe" shows output.
+      // The console window of the Developer menu opens later, in Run (), once the
+      // browser's storage can say whether it is wanted.
       if (AttachConsole (ATTACH_PARENT_PROCESS) != FALSE)
-         bConsole = true;
-      else if (bConsole)
-         AllocConsole ();
-
-      if (bConsole)
       {
          FILE* pConsole;
          freopen_s (&pConsole, "CONOUT$", "w", stdout);

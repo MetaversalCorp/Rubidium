@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include "AppFrameTab.h"
+#include "Brand.h"
 
 using namespace RUBIDIUM;
 
@@ -240,12 +241,10 @@ bool APPFRAMETAB_NATIVE::Init (HWND hwndParent, int nX, int nY, int nWidth, int 
       m_pHud     = new SNEEZE::HUD (m_pSneeze);
       m_pDesktop = new SNEEZE::DESKTOP (m_pSneeze);
 
-      nlohmann::json jSettings = APPNATIVE::GetInstance ()->Settings ();
-
-      m_sUrl      = sUrl.empty () ? jSettings["homepage"].get<std::string> () : sUrl;
+      m_sUrl      = sUrl.empty () ? APPNATIVE::GetInstance ()->Storage_Get (SNEEZE::kSILO_SCOPE_PERMANENT_USER, "homepage", PRODUCT_HOME_URL).get<std::string> () : sUrl;
       m_eSession  = eSession;
 
-      APPNATIVE::GetInstance ()->UrlHistory_Add (m_sUrl);
+      APPNATIVE::GetInstance ()->UrlHistory_Add (m_sUrl, m_eSession);
 
       CreateContext ();
    }

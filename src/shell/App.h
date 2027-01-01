@@ -68,32 +68,44 @@ namespace RUBIDIUM
       // the main loop repaint them once the callback unwinds.
       static bool InWindowFilter ();
 
-      // === Settings (settings.json)
+      // === Storage
       //
-      // Settings () returns a copy of the whole document. Settings (sPath,
-      // jValue) sets the value at a JSON pointer ("/developer/guides/orbit")
-      // and writes settings.json before it returns, so no change waits for a
-      // clean exit; setting a value it already holds writes nothing. Any
-      // thread may call either.
-      nlohmann::json Settings () const;
-      void           Settings (const std::string& sPath, const nlohmann::json& jValue);
+      // What the browser itself remembers, in a silo of its own (the engine keeps
+      // its own settings, ENGINE::CONFIG). Open from just after the engine has
+      // initialized until just before it is deleted. Opening it also sets the log
+      // level.
+      //
+      //    PERMANENT_DEVICE  window.browser, window.inspector, window.settings,
+      //                      updater, release_notes, logger.level,
+      //                      developer.console
+      //    PERMANENT_USER    homepage, url_history
+      //    TEMPORARY_USER    url_history (incognito's)
+      //
+      // Storage_Get returns jDefault when nothing of its type is stored at the
+      // path. Storage_Set reaches the disk before it returns, and writes nothing
+      // when the value is the one already stored. Any thread may call either.
+      void           Storage_Open  (SNEEZE::ENGINE* pSneeze);
+      void           Storage_Close ();
+      nlohmann::json Storage_Get   (SNEEZE::eSILO_SCOPE eScope, const std::string& sPath, const nlohmann::json& jDefault) const;
+      void           Storage_Set   (SNEEZE::eSILO_SCOPE eScope, const std::string& sPath, const nlohmann::json& jValue);
 
-      // === URL history (persisted under "url_history" in settings.json,
-      //     unique, most-recent first, capped at 250). Shared by every chrome's
-      //     address-bar dropdown. UrlHistory_Match returns the entries whose
-      //     text contains sQuery (case-insensitive); an empty query returns
-      //     the full list.
-      std::vector<std::string> UrlHistory ()     const;
-      std::vector<std::string> UrlHistory_Match (const std::string& sQuery) const;
-      void                     UrlHistory_Add (const std::string& sUrl);
+      // === URL history (unique, most-recent first, capped at 250). Shared by
+      //     every chrome's address-bar dropdown. An incognito session adds to a
+      //     history of its own, which is gone when the browser exits, and lists
+      //     it ahead of the normal one. UrlHistory_Match returns the entries
+      //     whose text contains sQuery (case-insensitive); an empty query
+      //     returns the full list. UrlHistory_Remove removes from both.
+      std::vector<std::string> UrlHistory        (SNEEZE::CONTEXT::eSESSION eSession) const;
+      std::vector<std::string> UrlHistory_Match  (const std::string& sQuery, SNEEZE::CONTEXT::eSESSION eSession) const;
+      void                     UrlHistory_Add    (const std::string& sUrl, SNEEZE::CONTEXT::eSESSION eSession);
       void                     UrlHistory_Remove (const std::string& sUrl);
 
       // === Movement speed (WASD travel distance)
       //
-      // Persisted under "movement.scale" as a multiplier (kMovementScaleMin ..
-      // kMovementScaleMax, default kMovementScaleDefault). The '+'/'-'/'/' keys
-      // and the Settings "Speed" slider both drive this single value; the
-      // canvas feeds it to the engine each frame.
+      // A multiplier (kMovementScaleMin .. kMovementScaleMax, default
+      // kMovementScaleDefault) the engine keeps (ENGINE::CONFIG::fMoveScale).
+      // The '+'/'-'/'/' keys and the Settings "Speed" slider both drive this
+      // single value; the canvas feeds it to the viewport each frame.
       static constexpr float kMovementScaleMin     = 0.1f;
       static constexpr float kMovementScaleMax     = 10.0f;
       static constexpr float kMovementScaleDefault = 1.0f;    // startup / '/' reset
@@ -107,15 +119,6 @@ namespace RUBIDIUM
       // of a tenth of a decade (1, 1.26, 1.58, 2, ...): Ctrl+'+'/'-' and each
       // Ctrl+wheel notch step the zoom one, '+'/'-' the speed.
       static constexpr int   kNotchPerDecade       = 10;
-
-      // === The user's presentation defaults (Settings "Save as my defaults")
-      //
-      // Persisted under "defaults" in settings.json (ambient, zoom, spread,
-      // timescale, trail_length) and handed to the engine at startup and on
-      // save. A value the user never saved is absent, so the engine uses its
-      // built-in default.
-      SNEEZE::ENGINE::USER_DEFAULT User_Default () const;
-      void                         User_Default (const SNEEZE::ENGINE::USER_DEFAULT& Default);
 
       // === Accessors
       std::string const & sHomePath ()   const &;
@@ -152,10 +155,11 @@ namespace RUBIDIUM
    private:
       bool PresentReleaseNotes (const std::string& sVersion, const std::string& sNotes, void* pOwner, bool bMarkSeen);
 
-      // Writes m_jSettings to settings.json through a temporary file renamed
-      // over it, so a crash mid-write never leaves a truncated file. The
-      // caller holds m_mxSettings.
-      void Settings_Save () const;
+      // Moves what an earlier version left in settings.json into the browser's
+      // storage and the engine's, and deletes the file.
+      void Settings_Import ();
+
+      std::vector<std::string> UrlHistory_Read (SNEEZE::eSILO_SCOPE eScope) const;
 
       // Set only while SDLWindow_Filter (the SDL event watch) is dispatching --
       // see InWindowFilter (). Static: the watch is a single app-wide callback.
@@ -179,8 +183,8 @@ namespace RUBIDIUM
 
    private:
       std::string          m_sFontFamily;
-      nlohmann::json       m_jSettings;
-      mutable std::mutex   m_mxSettings;
+      SNEEZE::ENGINE*      m_pSneeze;
+      SNEEZE::SILO*        m_pSilo;
       LOGGER*              m_pLogger;
       std::unordered_map<SDL_WindowID, ISDLWINDOW*> m_mapSDLWindow;
 

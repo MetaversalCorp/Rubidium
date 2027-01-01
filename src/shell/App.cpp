@@ -34,103 +34,14 @@ static void GetRubidiumPath (std::string& sPath)
 APP::APP (std::string sHomePath, ILOGGER* pILogger) :
    m_sHomePath (std::move (sHomePath)),
    m_pILogger (pILogger),
-   m_pLogger (new LOGGER (pILogger))
-   , m_bApplyUpdate (false),
+   m_pSneeze (nullptr),
+   m_pSilo (nullptr),
+   m_pLogger (new LOGGER (pILogger)),
+   m_bApplyUpdate (false),
    m_pUpdater (nullptr),
    m_pReleaseNotes (nullptr)
 {
    GetRubidiumPath (m_sHomePath);
-
-   nlohmann::json jParsed;
-   nlohmann::json jDefaults = {
-      {
-         "homepage", PRODUCT_HOME_URL
-      },
-      {
-         "window", {
-            {"x",         100},
-            {"y",         100},
-            {"width",     1280},
-            {"height",    720},
-            {"maximized", false}
-         }
-      },
-      {  
-         "updater", {
-            {"skipped_version", ""}
-         }
-      },
-      {
-         "release_notes", {
-            {"last_seen_version", ""},
-            {"version",           ""},
-            {"notes",             ""}
-         }
-      },
-      {  
-         "logger", {
-            {"level", "info"}
-         }
-      },
-      {
-         "movement", {
-            {"scale",   kMovementScaleDefault}
-         }
-      },
-      {
-         "inspector_rml", {
-            {"width",     1280},
-            {"height",    720},
-            {"maximized", false}
-         }
-      },
-      {
-         "settings_window", {
-            {"width",     1280},
-            {"height",    720},
-            {"maximized", false}
-         }
-      },
-      {
-         "developer", {
-            { "console",      false },
-            { "guides",       { { "orbit", false }, { "body", false } } },
-            { "labels",       { { "body", true } } },
-            { "hud",          false },
-         }
-      },
-      {
-         "url_history", nlohmann::json::array ()
-      }
-   };
-
-   std::string sSettingsPath = m_sHomePath + "/settings.json";
-   std::ifstream fIn (sSettingsPath);
-
-   if (fIn.is_open ())
-   {
-      try
-      {
-         jParsed = nlohmann::json::parse (fIn);
-      }
-      catch (const nlohmann::json::exception&)
-      {
-      }
-      fIn.close ();
-   }
-
-   // Start from defaults so every key the runtime reads exists, then overlay
-   // whatever the user / older versions of Rubidium wrote. merge_patch is a
-   // recursive (RFC 7396) merge: parsed values win where present, defaults
-   // fill in any gaps. Avoids the historical crash mode where a settings file
-   // from an older schema (missing e.g. "logger") caused an unchecked
-   // jSettings["logger"]["level"] cast to throw and abort the process.
-   m_jSettings = jDefaults;
-   if (jParsed.is_object ())
-      m_jSettings.merge_patch (jParsed);
-
-   // Older versions kept the home page under "home", which nothing reads now.
-   m_jSettings.erase ("home");
 }
 
 APP::~APP () 
@@ -156,77 +67,203 @@ void APP::DestroyLogger ()
    m_pILogger = nullptr;
 }
 
-nlohmann::json APP::Settings () const
+// ---------------------------------------------------------------------------
+// Storage
+// ---------------------------------------------------------------------------
+
+void APP::Storage_Open (SNEEZE::ENGINE* pSneeze)
 {
-   std::lock_guard<std::mutex> guard (m_mxSettings);
+   m_pSneeze = pSneeze;
 
-   return m_jSettings;
-}
+   m_pSilo = m_pSneeze->Storage ()->Silo_Open (m_sHomePath + "/Browser", m_pSneeze->Path_Session () + "/Browser", SNEEZE::ENGINE::sUSER_DEFAULT);
+   m_pSilo->Attach ();
 
-void APP::Settings (const std::string& sPath, const nlohmann::json& jValue)
-{
-   std::lock_guard<std::mutex> guard (m_mxSettings);
+   Settings_Import ();
 
-   nlohmann::json& jSetting = m_jSettings[nlohmann::json::json_pointer (sPath)];
+   std::string sLevel = Storage_Get (SNEEZE::kSILO_SCOPE_PERMANENT_DEVICE, "logger.level", g_szLogLevels[LOGGER::kLOGLEVEL_Info]).get<std::string> ();
 
-   if (jSetting != jValue)
+   for (int nLevel = 0; nLevel < LOGGER::kLOGLEVEL_COUNT; nLevel++)
    {
-      jSetting = jValue;
-
-      Settings_Save ();
+      if (sLevel == g_szLogLevels[nLevel])
+         m_pLogger->LogLevel (static_cast<LOGGER::eLOGLEVEL> (nLevel));
    }
 }
 
-void APP::Settings_Save () const
+void APP::Storage_Close ()
 {
-   std::string     sPathname      = m_sHomePath + "/settings.json";
-   std::string     sPathname_Temp = sPathname + ".temp";
-   std::ofstream   file (sPathname_Temp, std::ios::trunc);
+   if (m_pSilo)
+   {
+      m_pSilo->Detach ();
+
+      m_pSneeze->Storage ()->Silo_Close (m_pSilo);
+      m_pSilo = nullptr;
+   }
+
+   m_pSneeze = nullptr;
+}
+
+nlohmann::json APP::Storage_Get (SNEEZE::eSILO_SCOPE eScope, const std::string& sPath, const nlohmann::json& jDefault) const
+{
+   nlohmann::json jValue;
+
+   if (m_pSilo)
+      jValue = m_pSilo->Get (eScope, sPath);
+
+   bool bMatch = jValue.is_number () ? jDefault.is_number () : (jValue.type () == jDefault.type ());
+
+   return bMatch ? jValue : jDefault;
+}
+
+void APP::Storage_Set (SNEEZE::eSILO_SCOPE eScope, const std::string& sPath, const nlohmann::json& jValue)
+{
+   if (m_pSilo  &&  m_pSilo->Get (eScope, sPath) != jValue)
+      m_pSilo->Set (eScope, sPath, jValue);
+}
+
+// ---------------------------------------------------------------------------
+// Import of settings.json, where earlier versions kept everything
+// ---------------------------------------------------------------------------
+
+static void Settings_Copy (const nlohmann::json& jFrom, const char* pszFrom, nlohmann::json& jTo, const char* pszTo)
+{
+   nlohmann::json::json_pointer pFrom (pszFrom);
+
+   if (jFrom.contains (pFrom))
+      jTo[nlohmann::json::json_pointer (pszTo)] = jFrom[pFrom];
+}
+
+static void Settings_Read (const nlohmann::json& jFrom, const char* pszFrom, bool& bValue)
+{
+   nlohmann::json::json_pointer pFrom (pszFrom);
+
+   if (jFrom.contains (pFrom)  &&  jFrom[pFrom].is_boolean ())
+      bValue = jFrom[pFrom].get<bool> ();
+}
+
+static bool Settings_Read (const nlohmann::json& jFrom, const char* pszFrom, float& fValue)
+{
+   nlohmann::json::json_pointer pFrom (pszFrom);
+   bool                         bResult = jFrom.contains (pFrom)  &&  jFrom[pFrom].is_number ();
+
+   if (bResult)
+      fValue = jFrom[pFrom].get<float> ();
+
+   return bResult;
+}
+
+// The device's document is written last and all at once, so finding anything in
+// it means the import was finished, and an interrupted one starts over. The file
+// is deleted only once both documents are on disk.
+
+void APP::Settings_Import ()
+{
+   std::string     sPathname = m_sHomePath + "/settings.json";
    std::error_code ec;
-   bool            bSaved = false;
 
-   if (file.is_open ())
+   if (std::filesystem::exists (sPathname, ec))
    {
-      file << m_jSettings.dump (3, ' ', false, nlohmann::json::error_handler_t::replace) << "\n";
-      file.close ();
+      bool bImported = !m_pSilo->Get (SNEEZE::kSILO_SCOPE_PERMANENT_DEVICE, "").empty ();
 
-      if (!file.fail ())
+      if (!bImported)
       {
-         std::filesystem::rename (sPathname_Temp, sPathname, ec);
-         bSaved = !ec;
-      }
-   }
+         std::ifstream  file (sPathname);
+         nlohmann::json jSettings = nlohmann::json::parse (file, nullptr, false);
 
-   if (!bSaved  &&  m_pLogger)
-      m_pLogger->Log (LOGGER::kLOGLEVEL_Warning, "App", "Could not write " + sPathname);
+         if (jSettings.is_object ())
+         {
+            SNEEZE::ENGINE::CONFIG        Config;
+            SNEEZE::ENGINE::USER_DEFAULT& Default = Config.Default;
+            nlohmann::json                jUser   = nlohmann::json::object ();
+            nlohmann::json                jDevice = nlohmann::json::object ();
+
+            m_pSneeze->GetConfig (Config);
+
+            Settings_Read (jSettings, "/developer/guides/body",  Config.bGuides_Body);
+            Settings_Read (jSettings, "/developer/guides/orbit", Config.bGuides_Orbit);
+            Settings_Read (jSettings, "/developer/labels/body",  Config.bLabels_Body);
+            Settings_Read (jSettings, "/developer/hud",          Config.bHud);
+            Settings_Read (jSettings, "/movement/scale",         Config.fMoveScale);
+
+            Default.bAmbient     = Settings_Read (jSettings, "/defaults/ambient",      Default.fAmbient);
+            Default.bZoom        = Settings_Read (jSettings, "/defaults/zoom",         Default.fZoom);
+            Default.bSpread      = Settings_Read (jSettings, "/defaults/spread",       Default.fSpread);
+            Default.bTimeScale   = Settings_Read (jSettings, "/defaults/timescale",    Default.fTimeScale);
+            Default.bTrailLength = Settings_Read (jSettings, "/defaults/trail_length", Default.fTrailLength);
+
+            m_pSneeze->SetConfig (Config);
+
+            // settings.json always held a home page, chosen or not.
+            if (!jSettings.contains ("homepage")  ||  jSettings["homepage"] != PRODUCT_HOME_URL)
+               Settings_Copy (jSettings, "/homepage", jUser, "/homepage");
+
+            Settings_Copy (jSettings, "/url_history",       jUser,   "/url_history");
+
+            Settings_Copy (jSettings, "/window",            jDevice, "/window/browser");
+            Settings_Copy (jSettings, "/inspector_rml",     jDevice, "/window/inspector");
+            Settings_Copy (jSettings, "/settings_window",   jDevice, "/window/settings");
+            Settings_Copy (jSettings, "/updater",           jDevice, "/updater");
+            Settings_Copy (jSettings, "/release_notes",     jDevice, "/release_notes");
+            Settings_Copy (jSettings, "/logger",            jDevice, "/logger");
+            Settings_Copy (jSettings, "/developer/console", jDevice, "/developer/console");
+
+            m_pSilo->Set (SNEEZE::kSILO_SCOPE_PERMANENT_USER,   "", jUser);
+            m_pSilo->Set (SNEEZE::kSILO_SCOPE_PERMANENT_DEVICE, "", jDevice);
+
+            m_pSilo->Detach ();
+            m_pSilo->Attach ();
+
+            bImported = std::filesystem::exists (m_pSilo->Pathname (SNEEZE::kSILO_SCOPE_PERMANENT_USER,   "json"), ec)  &&
+                        std::filesystem::exists (m_pSilo->Pathname (SNEEZE::kSILO_SCOPE_PERMANENT_DEVICE, "json"), ec);
+         }
+      }
+
+      if (bImported)
+         std::filesystem::remove (sPathname, ec);
+      else
+         m_pLogger->Log (LOGGER::kLOGLEVEL_Warning, "App", "Could not import " + sPathname);
+   }
 }
 
-// Maximum number of address-bar history entries retained in settings.json.
+// ---------------------------------------------------------------------------
+// URL history
+// ---------------------------------------------------------------------------
+
 static const size_t kURL_HISTORY_MAX = 250;
 
-std::vector<std::string> APP::UrlHistory () const
+std::vector<std::string> APP::UrlHistory_Read (SNEEZE::eSILO_SCOPE eScope) const
 {
-   std::lock_guard<std::mutex> guard (m_mxSettings);
-   std::vector<std::string>    asUrl;
+   std::vector<std::string> asUrl;
 
-   auto it = m_jSettings.find ("url_history");
-
-   if (it != m_jSettings.end ()  &&  it->is_array ())
+   for (const nlohmann::json& jEntry : Storage_Get (eScope, "url_history", nlohmann::json::array ()))
    {
-      for (const nlohmann::json& jEntry : *it)
-      {
-         if (jEntry.is_string ())
-            asUrl.push_back (jEntry.get<std::string> ());
-      }
+      if (jEntry.is_string ())
+         asUrl.push_back (jEntry.get<std::string> ());
    }
 
    return asUrl;
 }
 
-std::vector<std::string> APP::UrlHistory_Match (const std::string& sQuery) const
+std::vector<std::string> APP::UrlHistory (SNEEZE::CONTEXT::eSESSION eSession) const
+{
+   std::vector<std::string> asUrl = UrlHistory_Read (SNEEZE::kSILO_SCOPE_PERMANENT_USER);
+
+   if (eSession == SNEEZE::CONTEXT::kSESSION_TRANSITORY)
+   {
+      std::vector<std::string> asSession = UrlHistory_Read (SNEEZE::kSILO_SCOPE_TEMPORARY_USER);
+
+      for (const std::string& sUrl : asSession)
+         asUrl.erase (std::remove (asUrl.begin (), asUrl.end (), sUrl), asUrl.end ());
+
+      asUrl.insert (asUrl.begin (), asSession.begin (), asSession.end ());
+   }
+
+   return asUrl;
+}
+
+std::vector<std::string> APP::UrlHistory_Match (const std::string& sQuery, SNEEZE::CONTEXT::eSESSION eSession) const
 {
    std::vector<std::string> asUrl;
-   std::vector<std::string> asHistory = UrlHistory ();
+   std::vector<std::string> asHistory = UrlHistory (eSession);
    std::string              sNeedle;
    size_t                   nFirst = sQuery.find_first_not_of (" \t\r\n");
    size_t                   nLast  = sQuery.find_last_not_of  (" \t\r\n");
@@ -252,7 +289,7 @@ std::vector<std::string> APP::UrlHistory_Match (const std::string& sQuery) const
    return asUrl;
 }
 
-void APP::UrlHistory_Add (const std::string& sUrl)
+void APP::UrlHistory_Add (const std::string& sUrl, SNEEZE::CONTEXT::eSESSION eSession)
 {
    // Trim surrounding whitespace; an empty / blank URL is never recorded.
    size_t nFirst = sUrl.find_first_not_of (" \t\r\n");
@@ -260,118 +297,57 @@ void APP::UrlHistory_Add (const std::string& sUrl)
 
    if (nFirst != std::string::npos)
    {
-      std::lock_guard<std::mutex> guard (m_mxSettings);
-      std::string                 sTrimmed = sUrl.substr (nFirst, nLast - nFirst + 1);
-
-      nlohmann::json& jHistory = m_jSettings["url_history"];
-
-      if (!jHistory.is_array ())
-         jHistory = nlohmann::json::array ();
+      SNEEZE::eSILO_SCOPE      eScope   = (eSession == SNEEZE::CONTEXT::kSESSION_TRANSITORY) ? SNEEZE::kSILO_SCOPE_TEMPORARY_USER : SNEEZE::kSILO_SCOPE_PERMANENT_USER;
+      std::string              sTrimmed = sUrl.substr (nFirst, nLast - nFirst + 1);
+      std::vector<std::string> asUrl    = UrlHistory_Read (eScope);
 
       // Drop any existing exact duplicate so the URL re-surfaces at the top.
-      for (auto it = jHistory.begin (); it != jHistory.end (); )
-      {
-         if (it->is_string ()  &&  it->get<std::string> () == sTrimmed)
-            it = jHistory.erase (it);
-         else
-            ++it;
-      }
+      asUrl.erase (std::remove (asUrl.begin (), asUrl.end (), sTrimmed), asUrl.end ());
+      asUrl.insert (asUrl.begin (), sTrimmed);
 
-      jHistory.insert (jHistory.begin (), sTrimmed);
+      if (asUrl.size () > kURL_HISTORY_MAX)
+         asUrl.resize (kURL_HISTORY_MAX);
 
-      while (jHistory.size () > kURL_HISTORY_MAX)
-         jHistory.erase (jHistory.end () - 1);
-
-      Settings_Save ();
+      Storage_Set (eScope, "url_history", asUrl);
    }
 }
 
 void APP::UrlHistory_Remove (const std::string& sUrl)
 {
-   std::lock_guard<std::mutex> guard (m_mxSettings);
-
-   auto it = m_jSettings.find ("url_history");
-
-   if (it != m_jSettings.end ()  &&  it->is_array ())
+   for (SNEEZE::eSILO_SCOPE eScope : { SNEEZE::kSILO_SCOPE_PERMANENT_USER, SNEEZE::kSILO_SCOPE_TEMPORARY_USER })
    {
-      size_t nSize = it->size ();
+      std::vector<std::string> asUrl = UrlHistory_Read (eScope);
+      auto                     it    = std::remove (asUrl.begin (), asUrl.end (), sUrl);
 
-      for (auto itEntry = it->begin (); itEntry != it->end (); )
+      if (it != asUrl.end ())
       {
-         if (itEntry->is_string ()  &&  itEntry->get<std::string> () == sUrl)
-            itEntry = it->erase (itEntry);
-         else
-            ++itEntry;
-      }
+         asUrl.erase (it, asUrl.end ());
 
-      if (it->size () != nSize)
-         Settings_Save ();
+         Storage_Set (eScope, "url_history", asUrl);
+      }
    }
 }
 
+// ---------------------------------------------------------------------------
+// Movement speed
+// ---------------------------------------------------------------------------
+
 float APP::MovementScale () const
 {
-   std::lock_guard<std::mutex> guard (m_mxSettings);
-   float                       fScale = kMovementScaleDefault;
+   SNEEZE::ENGINE::CONFIG Config;
 
-   auto it = m_jSettings.find ("movement");
+   m_pSneeze->GetConfig (Config);
 
-   if (it != m_jSettings.end ()  &&  it->is_object ())
-   {
-      auto itScale = it->find ("scale");
-
-      if (itScale != it->end ()  &&  itScale->is_number ())
-         fScale = itScale->get<float> ();
-   }
-
-   return std::clamp (fScale, kMovementScaleMin, kMovementScaleMax);
+   return std::clamp (Config.fMoveScale, kMovementScaleMin, kMovementScaleMax);
 }
 
 void APP::MovementScale (float fScale)
 {
-   Settings ("/movement/scale", std::clamp (fScale, kMovementScaleMin, kMovementScaleMax));
-}
+   SNEEZE::ENGINE::CONFIG Config;
 
-static void User_Default_Read (const nlohmann::json& jDefault, const char* pszKey, bool& bValue, float& fValue)
-{
-   auto it = jDefault.find (pszKey);
-
-   bValue = (it != jDefault.end ()  &&  it->is_number ());
-
-   if (bValue)
-      fValue = it->get<float> ();
-}
-
-SNEEZE::ENGINE::USER_DEFAULT APP::User_Default () const
-{
-   std::lock_guard<std::mutex>  guard (m_mxSettings);
-   SNEEZE::ENGINE::USER_DEFAULT Default;
-
-   auto it = m_jSettings.find ("defaults");
-
-   if (it != m_jSettings.end ()  &&  it->is_object ())
-   {
-      User_Default_Read (*it, "ambient",      Default.bAmbient,     Default.fAmbient);
-      User_Default_Read (*it, "zoom",         Default.bZoom,        Default.fZoom);
-      User_Default_Read (*it, "spread",       Default.bSpread,      Default.fSpread);
-      User_Default_Read (*it, "timescale",    Default.bTimeScale,   Default.fTimeScale);
-      User_Default_Read (*it, "trail_length", Default.bTrailLength, Default.fTrailLength);
-   }
-
-   return Default;
-}
-
-void APP::User_Default (const SNEEZE::ENGINE::USER_DEFAULT& Default)
-{
-   nlohmann::json jDefault = nlohmann::json::object ();
-
-   if (Default.bAmbient)      jDefault["ambient"]      = Default.fAmbient;
-   if (Default.bZoom)         jDefault["zoom"]         = Default.fZoom;
-   if (Default.bSpread)       jDefault["spread"]       = Default.fSpread;
-   if (Default.bTimeScale)    jDefault["timescale"]    = Default.fTimeScale;
-   if (Default.bTrailLength)  jDefault["trail_length"] = Default.fTrailLength;
-
-   Settings ("/defaults", jDefault);
+   m_pSneeze->GetConfig (Config);
+   Config.fMoveScale = std::clamp (fScale, kMovementScaleMin, kMovementScaleMax);
+   m_pSneeze->SetConfig (Config);
 }
 
 std::string const & APP::sFontFamily () const &
@@ -578,7 +554,7 @@ void APP::ShowReleaseNotesIfUpdated (void* pOwner)
       else
       {
          // Already seen for this version, or offline on first launch -- still
-         // cache notes in settings so the ellipsis menu can show them later.
+         // save the notes so the ellipsis menu can show them later.
          m_pUpdater->EnsureReleaseNotesCached ();
       }
    }

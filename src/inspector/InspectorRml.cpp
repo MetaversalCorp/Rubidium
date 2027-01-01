@@ -224,7 +224,7 @@ R"rml(
 
    static void OnGeometryChanged (int nX, int nY, int nWidth, int nHeight, bool bMaximized, void* pUserData)
    {
-      APPNATIVE::GetInstance ()->Settings ("/inspector_rml", { {"x", nX}, {"y", nY}, {"width", nWidth}, {"height", nHeight}, {"maximized", bMaximized} });
+      APPNATIVE::GetInstance ()->Storage_Set (SNEEZE::kSILO_SCOPE_PERMANENT_DEVICE, "window.inspector", { {"x", nX}, {"y", nY}, {"width", nWidth}, {"height", nHeight}, {"maximized", bMaximized} });
    }
 
    static void OnVisibilityChanged (bool bVisible, void* pUserData)
@@ -242,7 +242,7 @@ R"rml(
       bool bResult = false;
       size_t nPos;
 
-      nlohmann::json jInsp = APPNATIVE::GetInstance ()->Settings ()["inspector_rml"];
+      nlohmann::json jInsp = APPNATIVE::GetInstance ()->Storage_Get (SNEEZE::kSILO_SCOPE_PERMANENT_DEVICE, "window.inspector", nlohmann::json::object ());
       int nWidth  = jInsp.value ("width",  1280);
       int nHeight = jInsp.value ("height", 720);
 
@@ -729,7 +729,9 @@ void INSPECTOR_RML::SetContext (SNEEZE::CONTEXT* pContext)
    // Storage tab: wire the sidebar to the preview pane, then seed the sidebar
    // with any silos that already exist. Silos created later arrive live via
    // OnStorageSiloCreated. (Silo_Enum may find nothing yet -- WASM containers
-   // often instantiate their silos after the context opens.)
+   // often instantiate their silos after the context opens.) Silo_Enum covers
+   // every tab, and this Inspector is never told when another tab's silo is
+   // deleted, so only this context's are listed.
    IW_STORAGE_CONTAINERS* pStorageContainers = m_pImpl->StorageContainers ();
    IW_STORAGE_PREVIEW*    pStoragePreview    = m_pImpl->StoragePreview ();
 
@@ -740,15 +742,18 @@ void INSPECTOR_RML::SetContext (SNEEZE::CONTEXT* pContext)
    {
       struct ENUM_SILO : SNEEZE::IENUM_SILO
       {
+         SNEEZE::CONTEXT*       m_pContext;
          IW_STORAGE_CONTAINERS* m_pContainers;
 
          void OnSilo (SNEEZE::SILO* pSilo) override
          {
-            m_pContainers->AddSilo (pSilo);
+            if (pSilo->Container ()->Context () == m_pContext)
+               m_pContainers->AddSilo (pSilo);
          }
       };
 
       ENUM_SILO Enum;
+      Enum.m_pContext    = pContext;
       Enum.m_pContainers = pStorageContainers;
       pContext->Storage ()->Silo_Enum (&Enum);
    }
@@ -942,6 +947,13 @@ void INSPECTOR_RML::OnStorageSiloCreated (SNEEZE::SILO* pSilo)
 void INSPECTOR_RML::OnStorageSiloDeleted (SNEEZE::SILO* pSilo)
 {
    std::lock_guard<std::mutex> Lock (m_pImpl->m_mutex);
+
+   // The silo is freed once this returns, so if it has not been listed yet it
+   // never is. What is left in m_aSiloCreated came after every deletion, even
+   // when a new silo has a deleted one's address.
+   auto& aSiloCreated = m_pImpl->m_aSiloCreated;
+   aSiloCreated.erase (std::remove (aSiloCreated.begin (), aSiloCreated.end (), pSilo), aSiloCreated.end ());
+
    m_pImpl->m_aSiloDeleted.push_back (pSilo);
 }
 
@@ -964,25 +976,38 @@ void INSPECTOR_RML::ApplyPending ()
 {
    std::vector<std::shared_ptr<const SNEEZE::ENTRY>> aEntryCreated;
    std::vector<std::shared_ptr<const SNEEZE::ENTRY>> aEntryDeleted;
-   std::vector<SNEEZE::SILO*> aSiloCreated;
-   std::vector<SNEEZE::SILO*> aSiloDeleted;
    std::vector<SNEEZE::SILO*> aSiloChanged;
    bool bFilesChanged = false;
+   bool bSilosChanged = false;
 
    // Every branch below edits the DOM. The Elements rebuild alone replaces
    // the whole tree every ~30 ticks.
    SNEEZE::ENGINE::UI_GUARD uiGuard;   // serialize process-global RmlUi access
 
    {
-      // Held while FILEs are read: Sneeze frees a FILE once OnNetworkFileDeleted
-      // returns, and that callback waits on this lock. Nothing below may take a
-      // Sneeze lock (FILE::Attach / Detach) while it is held.
+      // Held while FILEs and SILOs are read: Sneeze frees one once
+      // OnNetworkFileDeleted or OnStorageSiloDeleted returns, and that callback
+      // waits on this lock. Nothing below may take a Sneeze lock (FILE or SILO
+      // Attach / Detach) while it is held.
       std::lock_guard<std::mutex> Lock (m_pImpl->m_mutex);
       aEntryCreated.swap (m_pImpl->m_aEntryCreated);
       aEntryDeleted.swap (m_pImpl->m_aEntryDeleted);
-      aSiloCreated.swap (m_pImpl->m_aSiloCreated);
-      aSiloDeleted.swap (m_pImpl->m_aSiloDeleted);
       aSiloChanged.swap (m_pImpl->m_aSiloChanged);
+
+      bSilosChanged = m_pImpl->m_aSiloCreated.empty () == false  ||  m_pImpl->m_aSiloDeleted.empty () == false  ||  aSiloChanged.empty () == false;
+
+      // Deleted first: see OnStorageSiloDeleted.
+      if (IW_STORAGE_CONTAINERS* pStorageContainers = m_pImpl->StorageContainers ())
+      {
+         for (auto* pSilo : m_pImpl->m_aSiloDeleted)
+            pStorageContainers->RemoveSilo (pSilo);
+
+         for (auto* pSilo : m_pImpl->m_aSiloCreated)
+            pStorageContainers->AddSilo (pSilo);
+      }
+
+      m_pImpl->m_aSiloDeleted.clear ();
+      m_pImpl->m_aSiloCreated.clear ();
 
       std::vector<Impl::FILE_EVENT>& aFileEvent = m_pImpl->m_aFileEvent;
       IW_NETWORK_FILES*              pFiles     = m_pImpl->NetworkFiles ();
@@ -1084,19 +1109,9 @@ void INSPECTOR_RML::ApplyPending ()
       }
    }
 
-   if (aSiloCreated.empty () == false || aSiloDeleted.empty () == false || aSiloChanged.empty () == false)
+   if (bSilosChanged)
    {
-      IW_STORAGE_CONTAINERS* pStorageContainers = m_pImpl->StorageContainers ();
-      IW_STORAGE_PREVIEW*    pStoragePreview    = m_pImpl->StoragePreview ();
-
-      if (pStorageContainers)
-      {
-         for (auto* pSilo : aSiloCreated)
-            pStorageContainers->AddSilo (pSilo);
-
-         for (auto* pSilo : aSiloDeleted)
-            pStorageContainers->RemoveSilo (pSilo);
-      }
+      IW_STORAGE_PREVIEW* pStoragePreview = m_pImpl->StoragePreview ();
 
       // A unit-change on the silo currently shown in the preview means its
       // key/value view is stale -- re-render it in place.

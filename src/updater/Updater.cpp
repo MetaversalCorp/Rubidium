@@ -139,7 +139,7 @@ namespace RUBIDIUM
                m_tmOpened = std::chrono::duration_cast<std::chrono::seconds> (std::chrono::system_clock::now ().time_since_epoch ()).count ();
 
                if (m_bForce)
-                  APPNATIVE::GetInstance ()->Settings ("/updater/skipped_version", "");
+                  APPNATIVE::GetInstance ()->Storage_Set (SNEEZE::kSILO_SCOPE_PERMANENT_DEVICE, "updater.skipped_version", "");
 
                if (m_pUpdater->Check_Open (RUBIDIUM_VERSION, m_pUpdater->SkippedVersion ()))
                   m_Result = CHECK_PENDING;
@@ -362,13 +362,7 @@ bool UPDATER::IsVersionSkipped () const
 
 std::string UPDATER::SkippedVersion () const
 {
-   std::string    sSkipped;
-   nlohmann::json jSettings = APPNATIVE::GetInstance ()->Settings ();
-
-   if (jSettings.contains ("updater"))
-      sSkipped = jSettings["updater"].value ("skipped_version", "");
-
-   return sSkipped;
+   return APPNATIVE::GetInstance ()->Storage_Get (SNEEZE::kSILO_SCOPE_PERMANENT_DEVICE, "updater.skipped_version", "").get<std::string> ();
 }
 
 std::string UPDATER::StagedVersion () const
@@ -385,7 +379,7 @@ std::string UPDATER::StagedNotes () const
 
 void UPDATER::MarkReleaseNotesSeen ()
 {
-   APPNATIVE::GetInstance ()->Settings ("/release_notes/last_seen_version", RUBIDIUM_VERSION);
+   APPNATIVE::GetInstance ()->Storage_Set (SNEEZE::kSILO_SCOPE_PERMANENT_DEVICE, "release_notes.last_seen_version", RUBIDIUM_VERSION);
 }
 
 bool UPDATER::ParseReleaseNotesFromManifest (const std::string& sJson, const std::string& sVersion, std::string& sNotes)
@@ -461,25 +455,16 @@ void UPDATER::SaveReleaseNotes (const std::string& sVersion, const std::string& 
 {
    // Notes before version: a crash between the two leaves the old version,
    // so the notes are fetched again rather than shown under the wrong one.
-   APPNATIVE::GetInstance ()->Settings ("/release_notes/notes",   sNotes);
-   APPNATIVE::GetInstance ()->Settings ("/release_notes/version", sVersion);
+   APPNATIVE::GetInstance ()->Storage_Set (SNEEZE::kSILO_SCOPE_PERMANENT_DEVICE, "release_notes.notes",   sNotes);
+   APPNATIVE::GetInstance ()->Storage_Set (SNEEZE::kSILO_SCOPE_PERMANENT_DEVICE, "release_notes.version", sVersion);
 }
 
 bool UPDATER::SavedReleaseNotes (std::string& sVersion, std::string& sNotes) const
 {
-   bool bResult = false;
+   sVersion = APPNATIVE::GetInstance ()->Storage_Get (SNEEZE::kSILO_SCOPE_PERMANENT_DEVICE, "release_notes.version", "").get<std::string> ();
+   sNotes   = APPNATIVE::GetInstance ()->Storage_Get (SNEEZE::kSILO_SCOPE_PERMANENT_DEVICE, "release_notes.notes",   "").get<std::string> ();
 
-   nlohmann::json jSettings = APPNATIVE::GetInstance ()->Settings ();
-
-   if (jSettings.contains ("release_notes"))
-   {
-      sVersion = jSettings["release_notes"].value ("version", "");
-      sNotes   = jSettings["release_notes"].value ("notes", "");
-
-      bResult = !sVersion.empty ()  &&  !sNotes.empty ();
-   }
-
-   return bResult;
+   return !sVersion.empty ()  &&  !sNotes.empty ();
 }
 
 bool UPDATER::EnsureReleaseNotesCached ()
@@ -539,11 +524,7 @@ bool UPDATER::PendingReleaseNotes (std::string& sVersion, std::string& sNotes)
 
    if (!bResult)
    {
-      nlohmann::json  jSettings = APPNATIVE::GetInstance ()->Settings ();
-      std::string     sLastSeen;
-
-      if (jSettings.contains ("release_notes"))
-         sLastSeen = jSettings["release_notes"].value ("last_seen_version", "");
+      std::string sLastSeen = APPNATIVE::GetInstance ()->Storage_Get (SNEEZE::kSILO_SCOPE_PERMANENT_DEVICE, "release_notes.last_seen_version", "").get<std::string> ();
 
       if (sLastSeen != std::string (RUBIDIUM_VERSION))
       {
@@ -669,7 +650,7 @@ void UPDATER::SpawnApply ()
 
 void UPDATER::SkipVersion ()
 {
-   APPNATIVE::GetInstance ()->Settings ("/updater/skipped_version", m_sStagedVersion);
+   APPNATIVE::GetInstance ()->Storage_Set (SNEEZE::kSILO_SCOPE_PERMANENT_DEVICE, "updater.skipped_version", m_sStagedVersion);
 
    CleanupStaged ();
 }
@@ -679,7 +660,7 @@ void UPDATER::ClearStaleSkippedVersion (const std::string& sCurrentVersion)
    std::string sSkipped = SkippedVersion ();
 
    if (!sSkipped.empty ()  &&  CompareVersions (sSkipped, sCurrentVersion) <= 0)
-      APPNATIVE::GetInstance ()->Settings ("/updater/skipped_version", "");
+      APPNATIVE::GetInstance ()->Storage_Set (SNEEZE::kSILO_SCOPE_PERMANENT_DEVICE, "updater.skipped_version", "");
 }
 
 void UPDATER::CleanupStaged ()

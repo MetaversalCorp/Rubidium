@@ -49,8 +49,9 @@ class LOGGER::Impl
 {
 public:
    Impl (ILOGGER* pLogger) :
+      m_bShutdown (false),
       m_pLogger (pLogger),
-      m_bShutdown (false)
+      m_Level (kLOGLEVEL_Trace)
    {
       m_pThread = new std::thread (&LOGGER::Impl::ThreadLoop, this);
    }
