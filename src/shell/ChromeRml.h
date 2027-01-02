@@ -14,7 +14,7 @@
 //
 // CHROME_RML -- the macOS / Linux browser chrome window. A top-level SDL window
 // rendered with RmlUi (via SDL_Renderer, like RMLUI_SDL / the inspector) that
-// draws the tab strip + URL bar as the top-most band, matching native Chrome.
+// draws the tab strip as the top-most band, matching native Chrome.
 // Window controls follow each platform's convention:
 //   macOS: a real titled window whose title bar is made transparent +
 //          full-size-content (shell/MacChrome.mm) so the native red/yellow/
@@ -36,6 +36,13 @@
 
 namespace RUBIDIUM
 {
+   struct CHROME_TAB
+   {
+      std::string sTitle;
+      std::string sImage;        // the icon's pathname, or empty
+      std::string sImage_Logo;   // its logo's, which is shown in place of the icon and the title
+   };
+
    // Callback target for chrome interactions, implemented by the tab manager
    // (APPFRAME_SDL). Mirrors the mouse-driven tab actions on the Win32 frame.
    class ICHROME_HOST
@@ -43,15 +50,12 @@ namespace RUBIDIUM
    public:
       virtual ~ICHROME_HOST () = default;
 
+      // The tab already in front is selected too.
       virtual void Chrome_OnTabSelect (int nTabIx)             = 0;
       virtual void Chrome_OnTabClose  (int nTabIx)             = 0;
       virtual void Chrome_OnTabAdd    ()                       = 0;
-      virtual void Chrome_OnUrlSubmit (const std::string& sUrl) = 0;
+      virtual void Chrome_OnTabReload ()                       = 0;
       virtual void Chrome_OnExit      ()                       = 0;
-
-      // Persisted address-bar history (most-recent first) for the URL dropdown.
-      // sQuery filters by case-insensitive substring; empty returns the full list.
-      virtual std::vector<std::string> Chrome_UrlHistory (const std::string& sQuery) const = 0;
 
       // Ellipsis menu actions (mirrors the Win32 popup menu).
       virtual void Chrome_OnNewWindow      (SNEEZE::CONTEXT::eSESSION eSession) = 0;
@@ -73,20 +77,7 @@ namespace RUBIDIUM
       bool Initialize (const char* sTitle, int nWidth, int nHeight, ICHROME_HOST* pHost);
 
       // Rebuild the tab strip from the manager's tab list and highlight nActive.
-      void SetTabs (const std::vector<std::string>& asTitle, int nActive);
-
-      // Reflect the active tab's URL into the address bar.
-      void SetUrl (const std::string& sUrl);
-
-      // True while the address bar owns RmlUi keyboard focus.
-      bool IsUrlBarFocused () const;
-
-      // Drop keyboard focus from the address bar and end SDL text input. The
-      // canvas child never steals focus from the chrome window on its own, so
-      // clicking the 3D view has to say so explicitly -- otherwise the address
-      // bar keeps capturing keys and the viewport movement keys stay dead.
-      // Mirrors the Win32 frame's WM_PARENTNOTIFY focus hand-back.
-      void BlurTextEntry ();
+      void SetTabs (const std::vector<CHROME_TAB>& aTab, int nActive);
 
       void Render ();
 
@@ -112,11 +103,6 @@ namespace RUBIDIUM
       void DismissMenu ();
 
       SDL_Window* MenuWindow () const;
-
-      // URL history dropdown (the address-bar caret popup).
-      bool        UrlDropOpen () const;
-      void        DismissUrlDrop ();
-      SDL_Window* UrlDropWindow () const;
 
       SDL_Window* Window () const;
 

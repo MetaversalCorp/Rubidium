@@ -15,6 +15,8 @@
 #include "AppFrameTab.h"
 #include "Brand.h"
 
+#include <Image.h>
+
 using namespace RUBIDIUM;
 
 /*******************************************************************************************************************************
@@ -24,10 +26,16 @@ using namespace RUBIDIUM;
 class CONTEXT_HOST : public SNEEZE::ICONTEXT
 {
 public:
-   CONTEXT_HOST (RUBIDIUM::INSPECTOR_RML** ppInspectorRml, HWND hWndParent) :
+   CONTEXT_HOST (RUBIDIUM::INSPECTOR_RML** ppInspectorRml, TABHUD* pTabHud, HWND hWndParent) :
       m_ppInspectorRml (ppInspectorRml),
+      m_pTabHud        (pTabHud),
       m_hWndParent     (hWndParent)
    {
+   }
+
+   void OnPrimaryOpened (SNEEZE::FABRIC* pFabric, const std::string& sUrl, SNEEZE::USER_DEFAULT& User) override
+   {
+      m_pTabHud->Primary_Opened (pFabric, sUrl, User);
    }
 
    void OnNetworkCacheCreated (SNEEZE::CACHE* pCache) override
@@ -138,6 +146,7 @@ public:
 
 private:
    INSPECTOR_RML**   m_ppInspectorRml;
+   TABHUD*           m_pTabHud;
    HWND              m_hWndParent;
 };
 
@@ -172,28 +181,32 @@ private:
 **                                                      Class: APPFRAME_NATIVE                                                **
 ***************************************************************************************************************************** */
 
-APPFRAMETAB_NATIVE::APPFRAMETAB_NATIVE (HINSTANCE hInst, LOGGER* pLogger, SNEEZE::ENGINE* pSneeze, std::wstring wsTitle) :
+APPFRAMETAB_NATIVE::APPFRAMETAB_NATIVE (HINSTANCE hInst, LOGGER* pLogger, SNEEZE::ENGINE* pSneeze) :
    m_hInst   (hInst),
    m_pLogger (pLogger),
-   m_wsTitle (wsTitle),
+   m_hWndParent (nullptr),
    m_pSneeze (pSneeze),
    m_pInspectorRml (nullptr),
    m_pContext (nullptr),
    m_pViewport (nullptr),
    m_pCtxHost (nullptr),
    m_pVPHost (nullptr),
-   m_pHud (nullptr),
+   m_pTabHud (nullptr),
    m_pDesktop (nullptr),
    m_pCanvas (new CANVAS_NATIVE (pLogger)),
    m_nCanvasPosY (0),
    m_eSession (SNEEZE::CONTEXT::kSESSION_PERSISTENT),
    m_bActive (false),
-   m_wcHigh (0)
+   m_wcHigh (0),
+   m_hIcon (NULL),
+   m_nIconSize (0),
+   m_nIconSize_Across (0)
 {
 }
 
 APPFRAMETAB_NATIVE::~APPFRAMETAB_NATIVE ()
 {
+   Icon_Clear ();
    DestroyContext ();
 
    if (m_pInspectorRml)
@@ -208,7 +221,7 @@ APPFRAMETAB_NATIVE::~APPFRAMETAB_NATIVE ()
    delete m_pCanvas;
    m_pCanvas = nullptr;
 
-   delete m_pHud;
+   delete m_pTabHud;
    delete m_pVPHost;
    delete m_pCtxHost;
 }
@@ -217,6 +230,7 @@ bool APPFRAMETAB_NATIVE::Init (HWND hwndParent, int nX, int nY, int nWidth, int 
 {
    bool bResult = false;
 
+   m_hWndParent  = hwndParent;
    m_nCanvasPosY = nY;
 
    if (m_pCanvas->Initialize (hwndParent, nWidth, nHeight))
@@ -236,9 +250,9 @@ bool APPFRAMETAB_NATIVE::Init (HWND hwndParent, int nX, int nY, int nWidth, int 
          m_pInspectorRml->SetEngine (m_pSneeze);
       }
 
-      m_pCtxHost = new CONTEXT_HOST (&m_pInspectorRml, hwndParent);
+      m_pTabHud  = new TABHUD (this, m_pSneeze);
+      m_pCtxHost = new CONTEXT_HOST (&m_pInspectorRml, m_pTabHud, hwndParent);
       m_pVPHost  = new VIEWPORT_HOST (m_pCanvas);
-      m_pHud     = new SNEEZE::HUD (m_pSneeze);
       m_pDesktop = new SNEEZE::DESKTOP (m_pSneeze);
 
       m_sUrl      = sUrl.empty () ? APPNATIVE::GetInstance ()->Storage_Get (SNEEZE::kSILO_SCOPE_PERMANENT_USER, "homepage", PRODUCT_HOME_URL).get<std::string> () : sUrl;
@@ -256,10 +270,14 @@ bool APPFRAMETAB_NATIVE::CreateContext (bool bReset)
 {
    bool bResult = false;
 
+   m_pTabHud->Context_Opening (m_sUrl, m_eSession);
+
    if ((m_pContext = m_pSneeze->Context_Open (m_pCtxHost, m_sUrl, m_eSession, bReset)) != nullptr)
    {
       m_pViewport = m_pContext->Viewport ();
-      m_pViewport->Hud          (m_pHud);
+      m_pTabHud->Context_Opened (m_pContext);
+
+      m_pViewport->Hud          (m_pTabHud->Hud ());
       m_pViewport->Desktop      (m_pDesktop);
       m_pViewport->DisplayScale (m_pCanvas->DisplayScale ());
 
@@ -305,25 +323,132 @@ void APPFRAMETAB_NATIVE::DestroyContext ()
 
    if (m_pContext)
    {
+      m_pTabHud->Context_Closing ();
       m_pSneeze->Context_Close (m_pContext);
       m_pContext = nullptr;
       m_pViewport = nullptr;
+      m_pTabHud->Context_Closed ();
    }
 }
 
-const std::wstring& APPFRAMETAB_NATIVE::Title () const
+std::wstring APPFRAMETAB_NATIVE::Title () const
 {
-   return m_wsTitle;
+   const std::string& sName = m_pTabHud->Name ();
+   int                nSize = MultiByteToWideChar (CP_UTF8, 0, sName.c_str (), static_cast<int> (sName.size ()), nullptr, 0);
+   std::wstring       wsTitle (nSize, L'\0');
+
+   MultiByteToWideChar (CP_UTF8, 0, sName.c_str (), static_cast<int> (sName.size ()), wsTitle.data (), nSize);
+
+   return wsTitle;
+}
+
+TABHUD* APPFRAMETAB_NATIVE::TabHud () const
+{
+   return m_pTabHud;
+}
+
+void APPFRAMETAB_NATIVE::Icon_Clear ()
+{
+   if (m_hIcon)
+      DestroyIcon (m_hIcon);
+
+   m_hIcon     = NULL;
+   m_nIconSize = 0;
+}
+
+// Each pixel of the icon is the average of those it covers, weighted by how
+// opaque they are, so a large icon stays smooth at this size.
+HICON APPFRAMETAB_NATIVE::Icon (int nSize, int& nSize_Across)
+{
+   if (m_nIconSize != nSize)
+   {
+      Icon_Clear ();
+      m_nIconSize        = nSize;
+      m_nIconSize_Across = nSize;
+
+      bool                 bLogo = !m_pTabHud->Logo ().empty ();
+      std::ifstream        file (std::filesystem::u8path (bLogo ? m_pTabHud->Logo () : m_pTabHud->Image ()), std::ios::binary);
+      std::vector<uint8_t> aFile ((std::istreambuf_iterator<char> (file)), std::istreambuf_iterator<char> ());
+      std::vector<uint8_t> aPixel;
+      int                  nWidth  = 0;
+      int                  nHeight = 0;
+
+      if (!aFile.empty ()  &&  SNEEZE::IMAGE::Decode (aFile, nWidth, nHeight, aPixel)  &&  nWidth > 0  &&  nHeight > 0)
+      {
+         BITMAPINFO Info  = {};
+         void*      pBits = nullptr;
+
+         if (bLogo)
+            m_nIconSize_Across = (std::max) (1, nSize * nWidth / nHeight);
+
+         Info.bmiHeader.biSize        = sizeof (Info.bmiHeader);
+         Info.bmiHeader.biWidth       = m_nIconSize_Across;
+         Info.bmiHeader.biHeight      = -nSize;
+         Info.bmiHeader.biPlanes      = 1;
+         Info.bmiHeader.biBitCount    = 32;
+         Info.bmiHeader.biCompression = BI_RGB;
+
+         HBITMAP hbmColor = CreateDIBSection (NULL, &Info, DIB_RGB_COLORS, &pBits, NULL, 0);
+         HBITMAP hbmMask  = CreateBitmap (m_nIconSize_Across, nSize, 1, 1, NULL);
+
+         if (hbmColor  &&  hbmMask)
+         {
+            uint8_t* pOut = static_cast<uint8_t*> (pBits);
+
+            for (int nY = 0; nY < nSize; nY++)
+            {
+               int nY0 = nY * nHeight / nSize;
+               int nY1 = (std::max) (nY0 + 1, (nY + 1) * nHeight / nSize);
+
+               for (int nX = 0; nX < m_nIconSize_Across; nX++, pOut += 4)
+               {
+                  int      nX0  = nX * nWidth / m_nIconSize_Across;
+                  int      nX1  = (std::max) (nX0 + 1, (nX + 1) * nWidth / m_nIconSize_Across);
+                  uint64_t anSum[4] = {};
+
+                  for (int y = nY0; y < nY1; y++)
+                  {
+                     for (int x = nX0; x < nX1; x++)
+                     {
+                        const uint8_t* pIn = &aPixel[(static_cast<size_t> (y) * nWidth + x) * 4];
+
+                        for (int c = 0; c < 3; c++)
+                           anSum[c] += static_cast<uint64_t> (pIn[c]) * pIn[3];
+
+                        anSum[3] += pIn[3];
+                     }
+                  }
+
+                  if (anSum[3] > 0)
+                  {
+                     pOut[0] = static_cast<uint8_t> (anSum[2] / anSum[3]);
+                     pOut[1] = static_cast<uint8_t> (anSum[1] / anSum[3]);
+                     pOut[2] = static_cast<uint8_t> (anSum[0] / anSum[3]);
+                     pOut[3] = static_cast<uint8_t> (anSum[3] / (static_cast<uint64_t> (nY1 - nY0) * (nX1 - nX0)));
+                  }
+               }
+            }
+
+            ICONINFO IconInfo = { TRUE, 0, 0, hbmMask, hbmColor };
+
+            m_hIcon = CreateIconIndirect (&IconInfo);
+         }
+
+         if (hbmColor)
+            DeleteObject (hbmColor);
+         if (hbmMask)
+            DeleteObject (hbmMask);
+      }
+   }
+
+   nSize_Across = m_nIconSize_Across;
+
+   return m_hIcon;
 }
 
 SNEEZE::VIEWPORT* APPFRAMETAB_NATIVE::Viewport () const
 {
    return m_pViewport;
-}
-
-void APPFRAMETAB_NATIVE::Title (std::wstring& wsTitle)
-{
-   m_wsTitle = std::move (wsTitle);
 }
 
 void APPFRAMETAB_NATIVE::NotifyChildReady (HWND hwndParent, bool bRaiseToTop)
@@ -364,6 +489,27 @@ void APPFRAMETAB_NATIVE::ProcessInput ()
 
    if (m_pInspectorRml)
       m_pInspectorRml->ProcessPendingFiles ();
+}
+
+void APPFRAMETAB_NATIVE::Tick ()
+{
+   m_pTabHud->Tick ();
+}
+
+// Any message brings the frame's loop around.
+void APPFRAMETAB_NATIVE::TabHud_Wake ()
+{
+   PostMessage (m_hWndParent, WM_NULL, 0, 0);
+}
+
+void APPFRAMETAB_NATIVE::TabHud_Go (const std::string& sUrl)
+{
+   Url (sUrl);
+}
+
+void APPFRAMETAB_NATIVE::TabHud_Reload ()
+{
+   Reload (false);
 }
 
 bool APPFRAMETAB_NATIVE::Typing (HWND hwndParent, UINT uMessage, WPARAM wParam)
@@ -496,12 +642,7 @@ void APPFRAMETAB_NATIVE::ToggleInspector ()
       m_pInspectorRml->Toggle ();
 }
 
-void APPFRAMETAB_NATIVE::UpdateUrl (HWND hWndEdit)
-{
-   SetWindowText (hWndEdit, m_sUrl.c_str ());
-}
-
-void APPFRAMETAB_NATIVE::Url (std::string& sUrl)
+void APPFRAMETAB_NATIVE::Url (const std::string& sUrl)
 {
    bool bActive = m_bActive;
 

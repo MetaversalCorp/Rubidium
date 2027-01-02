@@ -75,24 +75,33 @@ namespace RUBIDIUM
       // initialized until just before it is deleted. Opening it also sets the log
       // level.
       //
-      //    PERMANENT_DEVICE  window.browser, window.inspector, window.settings,
-      //                      updater, release_notes, logger.level,
-      //                      developer.console
-      //    PERMANENT_USER    homepage, url_history
-      //    TEMPORARY_USER    url_history (incognito's)
+      //    PERMANENT_DEVICE  window.browser, window.inspector, updater,
+      //                      release_notes, logger.level, developer.console
+      //    PERMANENT_USER    homepage, overlays.directory, and the five below
+      //    TEMPORARY_USER    the five below, from incognito tabs
+      //
+      //    url_history               where the user has been
+      //    site.<url>                the name and icon found there
+      //    view.<primary>            what the user has set for it
+      //    overlays.global           the overlays every primary offers
+      //    overlays.primary.<primary>  this one's own, and their order
+      //
+      // <url> and <primary> are hashes (TABHUD, which keeps all but the first).
       //
       // Storage_Get returns jDefault when nothing of its type is stored at the
       // path. Storage_Set reaches the disk before it returns, and writes nothing
-      // when the value is the one already stored. Any thread may call either.
+      // when the value is the one already stored. Any thread may call any of them.
       void           Storage_Open  (SNEEZE::ENGINE* pSneeze);
       void           Storage_Close ();
       nlohmann::json Storage_Get   (SNEEZE::eSILO_SCOPE eScope, const std::string& sPath, const nlohmann::json& jDefault) const;
       void           Storage_Set   (SNEEZE::eSILO_SCOPE eScope, const std::string& sPath, const nlohmann::json& jValue);
+      bool           Storage_Has   (SNEEZE::eSILO_SCOPE eScope, const std::string& sPath) const;
+      void           Storage_Remove (SNEEZE::eSILO_SCOPE eScope, const std::string& sPath);
 
-      // === URL history (unique, most-recent first, capped at 250). Shared by
-      //     every chrome's address-bar dropdown. An incognito session adds to a
-      //     history of its own, which is gone when the browser exits, and lists
-      //     it ahead of the normal one. UrlHistory_Match returns the entries
+      // === URL history (unique, most-recent first, capped at 250), for every
+      //     tab's drawer. An incognito session adds to a history of its own,
+      //     which is gone when the browser exits, and lists it ahead of the
+      //     normal one. UrlHistory_Match returns the entries
       //     whose text contains sQuery (case-insensitive); an empty query
       //     returns the full list. UrlHistory_Remove removes from both.
       std::vector<std::string> UrlHistory        (SNEEZE::CONTEXT::eSESSION eSession) const;
@@ -147,9 +156,9 @@ namespace RUBIDIUM
       // windowing-system modality is unreliable for borderless SDL windows.
       bool IsReleaseNotesOpen () const;
 
-      // SDL platforms: true while a text field (URL bar, inspector search, etc.)
-      // should capture WASD-style movement keys. Win32 always returns false
-      // (Canvas polls GetAsyncKeyState and checks the native URL Edit itself).
+      // SDL platforms: true while a text field in a window of its own (the
+      // inspector's search) should capture WASD-style movement keys. Win32
+      // always returns false.
       virtual bool MovementKeysSuppressed () const;
 
    private:

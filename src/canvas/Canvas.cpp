@@ -340,6 +340,7 @@ void CANVAS::CursorShow (SNEEZE::eCURSOR eCursor)
       SDL_SYSTEM_CURSOR_EW_RESIZE,
       SDL_SYSTEM_CURSOR_NS_RESIZE,
       SDL_SYSTEM_CURSOR_NWSE_RESIZE,
+      SDL_SYSTEM_CURSOR_NESW_RESIZE,
       SDL_SYSTEM_CURSOR_WAIT,
       SDL_SYSTEM_CURSOR_NOT_ALLOWED,
    };
@@ -513,7 +514,6 @@ void CANVAS::ProcessInput (SNEEZE::VIEWPORT* pViewport)
    // the same way -- the chrome window holds focus but SDL still tracks physical
    // key state application-wide. Both polls are session-wide, so require this
    // frame to be foreground (Win32) or an SDL window to hold keyboard focus.
-   // Suppress while a text field is capturing input so the URL bar can type.
    bool  bCaptureKeys  = true;
 
 #ifdef _WIN32
@@ -522,21 +522,7 @@ void CANVAS::ProcessInput (SNEEZE::VIEWPORT* pViewport)
       HWND hRoot       = hCanvas ? GetAncestor (hCanvas, GA_ROOT) : nullptr;
       HWND hForeground = GetForegroundWindow ();
 
-      if (hRoot  &&  (hForeground == hRoot  ||  IsChild (hRoot, hForeground)))
-      {
-         HWND hFocus = GetFocus ();
-         if (hFocus)
-         {
-            wchar_t wszClass[64] = {};
-            if (GetClassNameW (hFocus, wszClass, 64) > 0
-                &&  _wcsicmp (wszClass, L"Edit") == 0)
-               bCaptureKeys = false;
-         }
-      }
-      else
-      {
-         bCaptureKeys = false;
-      }
+      bCaptureKeys = hRoot  &&  (hForeground == hRoot  ||  IsChild (hRoot, hForeground));
    }
 #else
    if (!SDL_GetKeyboardFocus ()  ||  APPNATIVE::GetInstance ()->MovementKeysSuppressed ())

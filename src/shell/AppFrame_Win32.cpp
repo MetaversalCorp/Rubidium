@@ -16,21 +16,12 @@
 #include "Brand.h"
 #include "logger/ILogger.h"
 #include "inspector/InspectorRml.h"
-#include "settings_ui/SettingsRml.h"
 #include "shell/WinUtils.h"
 #include "AppFrameTab.h"
 
 using namespace RUBIDIUM;
 
 static constexpr char* g_szLogLevels[LOGGER::kLOGLEVEL_COUNT] = { "trace", "info", "warning", "error", "off" };
-
-static constexpr int IDC_BTN_ELLIPSIS     = 0x0103;
-static constexpr int IDC_URL_EDIT         = 0x0104;
-
-static const WCHAR   wszUrlPopupClass[]   = PRODUCT_URL_POPUP_CLASS_W;
-
-// Maximum history rows shown at once in the URL dropdown.
-static constexpr int URL_POPUP_MAX_ROWS   = 10;
 
 static constexpr int IDM_LOG_TRACE        = 0x0210;
 static constexpr int IDM_LOG_INFO         = 0x0211;
@@ -44,29 +35,17 @@ static constexpr int IDM_LOG_OFF          = 0x0214;
 #define WIN32_MAXIMIZED_RECTANGLE_OFFSET 2
 
 #define TAB_MAX_COUNT                                      24
-#define BAR_HEIGHT_DPI96                                   36
-#define BAR_MARGIN_X_DPI96                                  8
-#define BAR_MARGIN_Y_DPI96                                  6
-#define BAR_BTN_SIZE_DPI96                                 24
-#define BAR_GAP_DPI96                                       4
-#define EDIT_BORDER_DPI96                                  1
-
-static WCHAR wszEllipsis[2]  = { 0x22EE, 0 };
-
-#define WM_URL_SUBMIT                                      (WM_USER + 100)
-
 typedef struct
 {
    RECT                                rcClose;
    RECT                                rcMaximize;
    RECT                                rcMinimize;
+   RECT                                rcMenu;
 }
 TITLEBAR_RECTS;
 
 static constexpr COLORREF crShadow                          = RGB (100, 100, 100);
 
-static constexpr COLORREF crEditBorder                      = RGB (180, 180, 185);
-static constexpr COLORREF crEditBknd                        = RGB (237, 242, 250);
 static constexpr COLORREF crToolbarBknd                     = RGB (255, 255, 255);
 static constexpr COLORREF crTitlebarBknd                    = RGB (211, 227, 253);
 static constexpr COLORREF crTitlebarTabHover                = RGB (170, 199, 255);
@@ -81,7 +60,7 @@ static constexpr COLORREF rcTitlebarBtnClose_On             = RGB (255, 255, 255
 **                                                      Class: APPFRAME_NATIVE::Impl                                          **
 ***************************************************************************************************************************** */
 
-class APPFRAME_NATIVE::Impl : public ISETTINGS_HOST
+class APPFRAME_NATIVE::Impl
 {
 public:
    enum eHOVERBTN
@@ -89,7 +68,8 @@ public:
       kHOVERBTN_None,
       kHOVERBTN_Minimize,
       kHOVERBTN_Maximize,
-      kHOVERBTN_Close
+      kHOVERBTN_Close,
+      kHOVERBTN_Menu
    };
 
    enum eHOVERTAB
@@ -97,12 +77,12 @@ public:
       kHOVERTAB_None,
       kHOVERTAB_BtnAdd,
       kHOVERTAB_BtnClose,
+      kHOVERTAB_BtnReload,
       kHOVERTAB_Body
    };
 
    enum eGDIPEN
    {
-      kGDIPEN_EditBorder,
       kGDIPEN_TitlebarBorder_Off,
       kGDIPEN_TitlebarBorder_On,
       kGDIPEN_TitlebarItem_On,
@@ -114,7 +94,6 @@ public:
 
    enum eGDIBRUSH
    {
-      kGDIBRUSH_EditBknd,
       kGDIBRUSH_ToolbarBknd,
       kGDIBRUSH_TitlebarBknd,
       kGDIBRUSH_CanvasBknd,
@@ -137,17 +116,6 @@ public:
       m_pLogger (pLogger),
       m_pSneeze (pSneeze),
       m_hWnd (HWND_DESKTOP),
-      m_hEdit (NULL),
-      m_hUrlPopup (NULL),
-      m_bUrlPopupOpen (false),
-      m_nUrlPopupHover (-1),
-      m_bUrlPopupKeyed (false),
-      m_bUrlPopupTyped (false),
-      m_bUrlPopupMute (false),
-      m_nUrlRowHeight (0),
-      m_hFontEdit (NULL),
-      m_hwndSetting (NULL),
-      m_bBtnEllipsisHover (false),
       m_eHoverBtn (kHOVERBTN_None),
       m_eHoverTab (kHOVERTAB_None),
       m_nTabIx_Hover (-1),
@@ -155,13 +123,12 @@ public:
       m_nTabCount (0),
       m_hPopupMenu (NULL),
       m_hLogLevelMenu (NULL),
-      m_hTabIcon (NULL),
-      m_pSettingsRml (nullptr),
+      m_bClickActivates (false),
+      m_nTabIx_Press (-1),
       m_eSession (SNEEZE::CONTEXT::kSESSION_PERSISTENT)
    {
       COLORREF acrGDIPen[kGDIPEN_COUNT] =
       {
-         crEditBorder,
          crTitlebarBknd,
          crToolbarBknd,
          rcTitlebarItem_On,
@@ -171,7 +138,6 @@ public:
 
       COLORREF acrGDIBrush[kGDIBRUSH_COUNT] =
       {
-         crEditBknd,
          crToolbarBknd,
          crTitlebarBknd,
          crCanvasBknd,
@@ -194,35 +160,6 @@ public:
 
    ~Impl ()
    {
-      Settings_Close ();
-
-      if (m_hwndSetting)
-      {
-         RemoveWindowSubclass (m_hwndSetting, BtnEllipsisSubclassProc, 0);
-         DestroyWindow (m_hwndSetting);
-         m_hwndSetting = NULL;
-      }
-
-      if (m_hUrlPopup)
-      {
-         DestroyWindow (m_hUrlPopup);
-         m_hUrlPopup = NULL;
-      }
-
-      if (m_hEdit)
-      {
-         RemoveWindowSubclass (m_hEdit, EditSubclassProc, 0);
-
-         DestroyWindow (m_hEdit);
-         m_hEdit = NULL;
-      }
-
-      if (m_hFontEdit)
-      {
-         DeleteObject (m_hFontEdit);
-         m_hFontEdit = NULL;
-      }
-
       for (int n = 0; n < m_nTabCount; n++)
          delete m_pAppFrameTab[n];
 
@@ -231,12 +168,6 @@ public:
 
       if (m_hPopupMenu != NULL)
          DestroyMenu (m_hPopupMenu);
-
-      if (m_hTabIcon != NULL)
-      {
-         DestroyIcon (m_hTabIcon);
-         m_hTabIcon = NULL;
-      }
 
       for (int n = 0; n < kGDIPEN_COUNT; n++)
          DeleteObject (m_ahPens[n]);
@@ -254,49 +185,7 @@ public:
 
       m_hWnd = hWnd;
 
-      RECT rcEdit = GetEditWindowRect ();
-
-      // Plain single-line EDIT styled as a Chrome-like rounded pill. The history
-      // dropdown is a separate owner-drawn popup window (see RegisterUrlPopupClass
-      // / ShowUrlPopup) rather than a native combobox arrow.
-      m_hEdit = CreateWindowExA (0, "EDIT", "", WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL,
-         rcEdit.left, rcEdit.top, rcEdit.right - rcEdit.left, rcEdit.bottom - rcEdit.top,
-         m_hWnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_URL_EDIT)), m_hInst, NULL);
-
-      if (m_hEdit)
-      {
-         UINT     uDpi = GetDpiForWindow (m_hWnd);
-         LOGFONTW lf   = { 0 };
-
-         if (SystemParametersInfoForDpi (SPI_GETICONTITLELOGFONT, sizeof (lf), &lf, false, uDpi) != FALSE)
-         {
-            if ((m_hFontEdit = CreateFontIndirectW (&lf)) != NULL)
-               SendMessage (m_hEdit, WM_SETFONT, reinterpret_cast<WPARAM>(m_hFontEdit), TRUE);
-         }
-
-         int nMargin = WINUTILS::ScaleDpiEx (4, uDpi);
-         SendMessage (m_hEdit, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM (nMargin, nMargin));
-
-         SetWindowSubclass (m_hEdit, EditSubclassProc, 0, reinterpret_cast<DWORD_PTR>(this));
-
-         LayoutEdit ();
-      }
-
-      RegisterUrlPopupClass ();
-
-      m_hUrlPopup = CreateWindowExW (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, wszUrlPopupClass, L"",
-         WS_POPUP, 0, 0, 10, 10, m_hWnd, NULL, m_hInst, this);
-
-      RECT rcBtn = GetBtnEllipsisRect ();
-      m_hwndSetting = CreateWindowExA (0, "BUTTON", "", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW, rcBtn.left, rcBtn.top, rcBtn.right - rcBtn.left, rcBtn.bottom - rcBtn.top, m_hWnd, (HMENU)(INT_PTR)IDC_BTN_ELLIPSIS, m_hInst, NULL);
-
-      if (m_hwndSetting)
-         SetWindowSubclass (m_hwndSetting, BtnEllipsisSubclassProc, 0, reinterpret_cast<DWORD_PTR>(this));
-
       FrameTabAdd (m_sUrl_Launch);
-
-      int nIconSize = WINUTILS::ScaleDpi (m_hWnd, 16);
-      m_hTabIcon = (HICON)LoadImageW (m_hInst, MAKEINTRESOURCEW (IDI_TAB_ICON), IMAGE_ICON, nIconSize, nIconSize, LR_DEFAULTCOLOR);
 
       m_hLogLevelMenu = CreatePopupMenu ();
       AppendMenuA (m_hLogLevelMenu, MF_STRING, IDM_LOG_TRACE, "Trace");
@@ -354,10 +243,7 @@ public:
             if (m_nTabCount < TAB_MAX_COUNT)
                FrameTabAdd (sUrl);
             else if (m_nTabIx_Active >= 0)
-            {
                Navigate (sUrl);
-               m_pAppFrameTab[m_nTabIx_Active]->UpdateUrl (m_hEdit);
-            }
          }
 
          InvalidateRect (m_hWnd, nullptr, FALSE);
@@ -366,8 +252,22 @@ public:
       if (m_nTabIx_Active >= 0 && m_nTabCount > 0)
          m_pAppFrameTab[m_nTabIx_Active]->ProcessInput ();
 
-      if (m_pSettingsRml)
-         m_pSettingsRml->Tick ();
+      for (int n = 0; n < m_nTabCount; n++)
+      {
+         m_pAppFrameTab[n]->Tick ();
+
+         if (m_pAppFrameTab[n]->TabHud ()->Changed_Take ())
+         {
+            RECT rcTitlebar = GetTitleBarRect (m_hWnd);
+
+            m_pAppFrameTab[n]->Icon_Clear ();
+
+            if (n == m_nTabIx_Active)
+               SetWindowTextW (m_hWnd, m_pAppFrameTab[n]->Title ().c_str ());
+
+            InvalidateRect (m_hWnd, &rcTitlebar, FALSE);
+         }
+      }
    }
 
    bool IsWindowMax (HWND hWnd)
@@ -444,21 +344,70 @@ public:
       TBRects.rcMinimize          = TBRects.rcMaximize;
       TBRects.rcMinimize.left    -= nBtnWidth;
       TBRects.rcMinimize.right   -= nBtnWidth;
+      TBRects.rcMenu              = TBRects.rcMinimize;
+      TBRects.rcMenu.left        -= nBtnWidth;
+      TBRects.rcMenu.right       -= nBtnWidth;
 
       return TBRects;
    }
 
-   void DrawTabIcon (HDC hdc, RECT& label_rect, UINT uDpi)
+   // The logo of the fabric the tab is on, which has the name in it, else its icon,
+   // if it has one, and its name.
+   void DrawTabLabel (HDC hdc, HTHEME hTheme, RECT rcLabel, UINT uDpi, APPFRAMETAB_NATIVE* pTab, const DTTOPTS& Options)
    {
-      if (m_hTabIcon)
+      bool  bLogo   = !pTab->TabHud ()->Logo ().empty ();
+      int   nHeight = WINUTILS::ScaleDpiEx (bLogo ? 18 : 16, uDpi);
+      int   nWidth  = 0;
+      HICON hIcon   = pTab->Icon (nHeight, nWidth);
+
+      if (hIcon)
       {
-         int nIconSize = WINUTILS::ScaleDpiEx (16, uDpi);
-         int nGap      = WINUTILS::ScaleDpiEx (6, uDpi);
-         int nIconY    = label_rect.top + (label_rect.bottom - label_rect.top - nIconSize) / 2;
+         int nSaved = SaveDC (hdc);
 
-         DrawIconEx (hdc, label_rect.left, nIconY, m_hTabIcon, nIconSize, nIconSize, 0, NULL, DI_NORMAL);
+         IntersectClipRect (hdc, rcLabel.left, rcLabel.top, rcLabel.right, rcLabel.bottom);
+         DrawIconEx (hdc, rcLabel.left, rcLabel.top + (rcLabel.bottom - rcLabel.top - nHeight) / 2, hIcon, nWidth, nHeight, 0, NULL, DI_NORMAL);
+         RestoreDC (hdc, nSaved);
 
-         label_rect.left += nIconSize + nGap;
+         rcLabel.left += nWidth + WINUTILS::ScaleDpiEx (6, uDpi);
+      }
+
+      if (!bLogo  ||  !hIcon)
+         DrawThemeTextEx (hTheme, hdc, 0, 0, pTab->Title ().c_str (), -1, DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS, &rcLabel, &Options);
+   }
+
+   void DrawTabReloadGlyph (HDC hdc, const RECT& rcBtn)
+   {
+      static const WCHAR s_wszReload[] = { 0xE72C, 0 };     // Refresh, in the system's symbol font
+
+      UINT  uDpi  = GetDpiForWindow (m_hWnd);
+      RECT  rc    = rcBtn;
+      HFONT hFont = CreateFontW (-WINUTILS::ScaleDpiEx (10, uDpi), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Segoe MDL2 Assets");
+
+      HGDIOBJ  hfntOld = SelectObject (hdc, hFont);
+      int      nBkMode = SetBkMode    (hdc, TRANSPARENT);
+      COLORREF crOld   = SetTextColor (hdc, RGB (0, 0, 0));
+
+      DrawTextW (hdc, s_wszReload, 1, &rc, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+
+      SetTextColor (hdc, crOld);
+      SetBkMode    (hdc, nBkMode);
+      SelectObject (hdc, hfntOld);
+      DeleteObject (hFont);
+   }
+
+   void DrawMenuGlyph (HDC hdc, const RECT& rcBtn, HBRUSH hBrush)
+   {
+      UINT uDpi  = GetDpiForWindow (m_hWnd);
+      int  nDot  = WINUTILS::ScaleDpiEx (2, uDpi);
+      int  nStep = WINUTILS::ScaleDpiEx (5, uDpi);
+      int  nX    = (rcBtn.left + rcBtn.right - nDot) / 2;
+      int  nY    = (rcBtn.top + rcBtn.bottom - nDot) / 2;
+
+      for (int n = -1; n <= 1; n++)
+      {
+         RECT rcDot = { nX, nY + n * nStep, nX + nDot, nY + n * nStep + nDot };
+
+         FillRect (hdc, &rcDot, hBrush);
       }
    }
 
@@ -484,7 +433,8 @@ public:
       DeleteObject (hPen);
    }
 
-   void TabComputeLayout (RECT* aprcTab_Body, RECT* aprcTab_BtnClose, RECT &rcTab_BtnAdd)
+   // The reload button is the front tab's, and is empty when there is no room.
+   void TabComputeLayout (RECT* aprcTab_Body, RECT* aprcTab_BtnClose, RECT &rcTab_BtnReload, RECT &rcTab_BtnAdd)
    {
       UINT uDpi = GetDpiForWindow (m_hWnd);
 
@@ -505,7 +455,7 @@ public:
       int strip_bottom = rcTitlebar.bottom - strip_bottom_inset;
 
       int usable_left = rcTitlebar.left + nLeftPad;
-      int usable_right = TBRects.rcMinimize.left - nWidth_TabPad - nWidth_BtnAdd - nLeftPad;
+      int usable_right = TBRects.rcMenu.left - nWidth_TabPad - nWidth_BtnAdd - nLeftPad;
       int usable_width = usable_right - usable_left;
       if (usable_width < min_tab_width)
       {
@@ -526,6 +476,8 @@ public:
          }
       }
 
+      SetRectEmpty (&rcTab_BtnReload);
+
       int cursor_x = usable_left;
       int tab_iz;
       for (tab_iz = 0; tab_iz < m_nTabCount; tab_iz++)
@@ -537,6 +489,13 @@ public:
 
          aprcTab_BtnClose[tab_iz] = aprcTab_Body[tab_iz];
          aprcTab_BtnClose[tab_iz].left = aprcTab_Body[tab_iz].right - close_slot;
+
+         if (tab_iz == m_nTabIx_Active  &&  tab_width >= WINUTILS::ScaleDpiEx (110, uDpi))
+         {
+            rcTab_BtnReload       = aprcTab_BtnClose[tab_iz];
+            rcTab_BtnReload.left  -= close_slot;
+            rcTab_BtnReload.right -= close_slot;
+         }
 
          cursor_x += tab_width - tab_overlap;
       }
@@ -570,161 +529,9 @@ public:
       return WINUTILS::ScaleDpi (m_hWnd, sz.cy) + nVerticalBorders;
    }
 
-   int GetBarHeight ()
-   {
-      return WINUTILS::ScaleDpi (m_hWnd, BAR_HEIGHT_DPI96);
-   }
-
    int GetContentTop ()
    {
-      return GetTBHeight () + GetBarHeight ();
-   }
-
-   RECT GetBarRect ()
-   {
-      RECT rcClient;
-
-      GetClientRect (m_hWnd, &rcClient);
-      rcClient.top    = GetTBHeight ();
-      rcClient.bottom = GetContentTop ();
-
-      return rcClient;
-   }
-
-   RECT GetBtnEllipsisRect ()
-   {
-      UINT uDpi      = GetDpiForWindow (m_hWnd);
-      int  nMarginX  = WINUTILS::ScaleDpiEx (BAR_MARGIN_X_DPI96, uDpi);
-      int  nBtnSize  = WINUTILS::ScaleDpiEx (BAR_BTN_SIZE_DPI96, uDpi);
-      RECT rcBar     = GetBarRect ();
-      RECT rcBtn;
-
-      rcBtn.right    = rcBar.right - nMarginX;
-      rcBtn.left     = rcBtn.right - nBtnSize;
-      rcBtn.top      = rcBar.top + ((rcBar.bottom - rcBar.top) - nBtnSize) / 2;
-      rcBtn.bottom   = rcBtn.top + nBtnSize;
-
-      return rcBtn;
-   }
-
-   RECT GetEditRect ()
-   {
-      UINT uDpi      = GetDpiForWindow (m_hWnd);
-      int  nMarginX  = WINUTILS::ScaleDpiEx (BAR_MARGIN_X_DPI96, uDpi);
-      int  nMarginY  = WINUTILS::ScaleDpiEx (BAR_MARGIN_Y_DPI96, uDpi);
-      int  nGap      = WINUTILS::ScaleDpiEx (BAR_GAP_DPI96, uDpi);
-      RECT rcBar     = GetBarRect ();
-      RECT rcBtn     = GetBtnEllipsisRect ();
-      RECT rcEdit;
-
-      rcEdit.left    = rcBar.left + nMarginX;
-      rcEdit.right   = rcBtn.left - nGap;
-      rcEdit.top     = rcBar.top + nMarginY;
-      rcEdit.bottom  = rcBar.bottom - nMarginY;
-
-      return rcEdit;
-   }
-
-   RECT GetEditInnerRect ()
-   {
-      UINT uDpi     = GetDpiForWindow (m_hWnd);
-      int  nBorder  = WINUTILS::ScaleDpiEx (EDIT_BORDER_DPI96, uDpi);
-      RECT rcEdit   = GetEditRect ();
-
-      if (nBorder < 1)
-         nBorder = 1;
-
-      rcEdit.left   += nBorder;
-      rcEdit.top    += nBorder;
-      rcEdit.right  -= nBorder;
-      rcEdit.bottom -= nBorder;
-
-      return rcEdit;
-   }
-
-   // Corner radius of the rounded URL pill -- half the pill height yields fully
-   // rounded (stadium) ends, matching Chrome's omnibox.
-   int UrlPillRadius ()
-   {
-      RECT rcPill = GetEditRect ();
-
-      return (rcPill.bottom - rcPill.top) / 2;
-   }
-
-   RECT GetEditWindowRect ()
-   {
-      RECT rcWnd    = GetEditInnerRect ();
-      int  nRadius  = UrlPillRadius ();
-
-      // Inset the edit horizontally past the rounded ends so the EDIT rectangle
-      // never paints over the pill's rounded corners (its background matches, but
-      // the corners must show the toolbar colour to read as rounded).
-      rcWnd.left  += nRadius;
-      rcWnd.right -= nRadius;
-
-      if (rcWnd.right < rcWnd.left)
-         rcWnd.right = rcWnd.left;
-
-      if (m_hFontEdit)
-      {
-         UINT         uDpi       = GetDpiForWindow (m_hWnd);
-         TEXTMETRIC   TextMetric = { 0 };
-         HDC          hdc        = GetDC (m_hWnd);
-
-         if (hdc)
-         {
-            HFONT hfntOld = (HFONT)SelectObject (hdc, m_hFontEdit);
-            GetTextMetrics (hdc, &TextMetric);
-            SelectObject (hdc, hfntOld);
-            ReleaseDC (m_hWnd, hdc);
-
-            int nLineHeight = TextMetric.tmAscent + TextMetric.tmDescent;
-            int nWndHeight  = nLineHeight + WINUTILS::ScaleDpiEx (2, uDpi);
-            int nInnerHeight = rcWnd.bottom - rcWnd.top;
-
-            if (nWndHeight > nInnerHeight)
-               nWndHeight = nInnerHeight;
-
-            int nOffsetY = (nInnerHeight - nWndHeight) / 2;
-            rcWnd.top     += nOffsetY;
-            rcWnd.bottom   = rcWnd.top + nWndHeight;
-         }
-      }
-
-      return rcWnd;
-   }
-
-   void LayoutEdit ()
-   {
-      if (m_hEdit)
-      {
-         UINT uDpi    = GetDpiForWindow (m_hWnd);
-         RECT rcWnd   = GetEditWindowRect ();
-         RECT rcInner = GetEditInnerRect ();
-
-         // History-popup row height: a full font line plus vertical padding.
-         int nLineHeight = rcWnd.bottom - rcWnd.top;
-         HDC hdc         = GetDC (m_hWnd);
-
-         if (hdc)
-         {
-            TEXTMETRIC TextMetric = { 0 };
-            HFONT      hfntOld     = m_hFontEdit ? (HFONT)SelectObject (hdc, m_hFontEdit) : NULL;
-
-            if (GetTextMetrics (hdc, &TextMetric))
-               nLineHeight = TextMetric.tmAscent + TextMetric.tmDescent;
-
-            if (hfntOld)
-               SelectObject (hdc, hfntOld);
-
-            ReleaseDC (m_hWnd, hdc);
-         }
-
-         m_nUrlRowHeight = nLineHeight + WINUTILS::ScaleDpiEx (10, uDpi);
-
-         MoveWindow (m_hEdit, rcWnd.left, rcWnd.top, rcWnd.right - rcWnd.left, rcWnd.bottom - rcWnd.top, TRUE);
-         InvalidateRect (m_hWnd, &rcInner, FALSE);
-      }
+      return GetTBHeight ();
    }
 
    void FrameTabActive (int nTabIx_Active, bool bHideOld)
@@ -743,7 +550,6 @@ public:
          m_pAppFrameTab[m_nTabIx_Active]->ViewportAttach ();
          SetWindowTextW (m_hWnd, m_pAppFrameTab[m_nTabIx_Active]->Title ().c_str ());
          SetFocus (m_hWnd);
-         m_pAppFrameTab[m_nTabIx_Active]->UpdateUrl (m_hEdit);
       }
    }
 
@@ -753,7 +559,7 @@ public:
 
       if (m_nTabCount < TAB_MAX_COUNT)
       {
-         m_pAppFrameTab[m_nTabCount] = new APPFRAMETAB_NATIVE (m_hInst, m_pLogger, m_pSneeze, std::wstring (L"New Tab"));
+         m_pAppFrameTab[m_nTabCount] = new APPFRAMETAB_NATIVE (m_hInst, m_pLogger, m_pSneeze);
 
          rcTitlebar = GetTitleBarRect (m_hWnd);
          GetClientRect (m_hWnd, &rcClient);
@@ -807,12 +613,13 @@ public:
       if (point.y >= rcTitlebar.top && point.y < rcTitlebar.bottom)
       {
          TITLEBAR_RECTS TBRects = TBGetRects (m_hWnd, &rcTitlebar);
-         if (!PtInRect (&TBRects.rcMinimize, point) && !PtInRect (&TBRects.rcMaximize, point) && !PtInRect (&TBRects.rcClose, point))
+         if (!PtInRect (&TBRects.rcMenu, point) && !PtInRect (&TBRects.rcMinimize, point) && !PtInRect (&TBRects.rcMaximize, point) && !PtInRect (&TBRects.rcClose, point))
          {
             RECT aprcTab_Body[TAB_MAX_COUNT];
             RECT aprcTab_BtnClose[TAB_MAX_COUNT];
+            RECT reload_button_rect = { 0 };
             RECT add_button_rect = { 0 };
-            TabComputeLayout (aprcTab_Body, aprcTab_BtnClose, add_button_rect);
+            TabComputeLayout (aprcTab_Body, aprcTab_BtnClose, reload_button_rect, add_button_rect);
 
             if (PtInRect (&add_button_rect, point))
             {
@@ -834,6 +641,10 @@ public:
                   if (PtInRect (&aprcTab_BtnClose[tab_iz], point))
                   {
                      eHoverTabNew = kHOVERTAB_BtnClose;
+                  }
+                  else if (PtInRect (&reload_button_rect, point))
+                  {
+                     eHoverTabNew = kHOVERTAB_BtnReload;
                   }
                   else
                   {
@@ -868,6 +679,10 @@ public:
       {
          eHoverBtn = kHOVERBTN_Maximize;
       }
+      else if (PtInRect (&TBRects.rcMenu, point))
+      {
+         eHoverBtn = kHOVERBTN_Menu;
+      }
 
       TabPointHitTest (point, eHoverTabNew, nTabIx_Hover);
 
@@ -883,17 +698,20 @@ public:
 
    void ShowEllipsisMenu ()
    {
-      RECT rcBtn;
+      SNEEZE::ENGINE::CONFIG Config;
+      RECT                   rcTitlebar = GetTitleBarRect (m_hWnd);
+      RECT                   rcMenu     = TBGetRects (m_hWnd, &rcTitlebar).rcMenu;
+      POINT                  ptMenu     = { rcMenu.right, rcMenu.bottom };
 
+      m_pSneeze->GetConfig (Config);
+
+      // The HUD can be turned on and off in its own settings as well.
+      CheckMenuItem (m_hPopupMenu, IDM_DEVELOPER_HUD, Config.bHud ? MF_CHECKED : MF_UNCHECKED);
       UpdateLogLevelMenu ();
 
-      GetWindowRect (m_hwndSetting, &rcBtn);
+      ClientToScreen (m_hWnd, &ptMenu);
 
-      TrackPopupMenu (m_hPopupMenu, TPM_RIGHTALIGN | TPM_TOPALIGN, rcBtn.right, rcBtn.bottom, 0, m_hWnd, nullptr);
-
-      // A clicked button keeps the keyboard focus, and a focused button clicks
-      // itself on Space, which is also the travel-up key.
-      SetFocus (m_hWnd);
+      TrackPopupMenu (m_hPopupMenu, TPM_RIGHTALIGN | TPM_TOPALIGN, ptMenu.x, ptMenu.y, 0, m_hWnd, nullptr);
    }
 
    void UpdateLogLevelMenu ()
@@ -920,48 +738,27 @@ public:
          m_pAppFrameTab[m_nTabIx_Active]->ToggleInspector ();
    }
 
-   // One Settings window per browser window, showing its tab in front. It
-   // closes with this window (WM_CLOSE).
+   // The browser's settings are in the HUD of the tab in front.
    void ShowSettings ()
    {
-      if (!m_pSettingsRml)
-      {
-         m_pSettingsRml = new SETTINGS_RML ();
-
-         if (m_pSettingsRml->Initialize ())
-         {
-            m_pSettingsRml->Host (this);
-            m_pSettingsRml->SetOwner ((void*) m_hWnd);
-         }
-         else
-         {
-            m_pLogger->Log (LOGGER::kLOGLEVEL_Warning, "Frame", "Settings window failed to initialize");
-            delete m_pSettingsRml;
-            m_pSettingsRml = nullptr;
-         }
-      }
-
-      if (m_pSettingsRml)
-         m_pSettingsRml->Show ();
+      if (m_nTabIx_Active >= 0  &&  m_nTabIx_Active < m_nTabCount)
+         m_pAppFrameTab[m_nTabIx_Active]->TabHud ()->Settings_Open ();
    }
 
-   void Settings_Close ()
+   // The drawer, with the cursor in its URL box.
+   void ShowAddress ()
    {
-      if (m_pSettingsRml)
+      if (m_nTabIx_Active >= 0  &&  m_nTabIx_Active < m_nTabCount)
       {
-         delete m_pSettingsRml;
-         m_pSettingsRml = nullptr;
+         SetFocus (m_hWnd);
+         m_pAppFrameTab[m_nTabIx_Active]->TabHud ()->Address_Open ();
       }
    }
 
-   SNEEZE::VIEWPORT* Settings_Viewport () override
+   void ToggleMenu ()
    {
-      SNEEZE::VIEWPORT* pResult = nullptr;
-
-      if (m_nTabIx_Active >= 0 && m_nTabIx_Active < m_nTabCount)
-         pResult = m_pAppFrameTab[m_nTabIx_Active]->Viewport ();
-
-      return pResult;
+      if (m_nTabIx_Active >= 0  &&  m_nTabIx_Active < m_nTabCount)
+         m_pAppFrameTab[m_nTabIx_Active]->TabHud ()->Menu_Toggle ();
    }
 
    void ShowReleaseNotes ()
@@ -1088,7 +885,6 @@ public:
       }
       else
       {
-         HideUrlPopup ();
          m_pAppFrame->m_pController->Window_OnBlur (m_pAppFrame);
       }
 
@@ -1138,6 +934,10 @@ public:
          {
             lResult = HTMAXBUTTON;
          }
+         else if (PtInRect (&TBRects.rcMenu, cursor_point))
+         {
+            lResult = HTCLIENT;
+         }
          else if (!IsWindowMax (m_hWnd) && cursor_point.y > 0 && cursor_point.y < nFrameY + nPadding)
          {
             lResult = HTTOP;
@@ -1185,25 +985,6 @@ public:
       rcTmp.top = rcTitleBar.bottom;
       FillRect (hdc, &rcTmp, m_ahBrush[kGDIBRUSH_CanvasBknd]);
 
-      rcTmp = GetBarRect ();
-      FillRect (hdc, &rcTmp, m_ahBrush[kGDIBRUSH_ToolbarBknd]);
-
-      // The URL bar is a Chrome-style rounded pill: a single RoundRect fills the
-      // interior with the edit background and strokes the border. Fully rounded
-      // (stadium) ends -- ellipse diameter equals the pill height.
-      rcTmp = GetEditRect ();
-      {
-         int nEllipse = rcTmp.bottom - rcTmp.top;
-
-         hpenOld = (HPEN)SelectObject (hdc, m_ahPens[kGDIPEN_EditBorder]);
-         hbrOld  = (HBRUSH)SelectObject (hdc, m_ahBrush[kGDIBRUSH_EditBknd]);
-
-         RoundRect (hdc, rcTmp.left, rcTmp.top, rcTmp.right, rcTmp.bottom, nEllipse, nEllipse);
-
-         SelectObject (hdc, hbrOld);
-         SelectObject (hdc, hpenOld);
-      }
-
       FillRect (hdc, &rcTitleBar, m_ahBrush[kGDIBRUSH_TitlebarBknd]);
 
       HTHEME hTheme = OpenThemeData (m_hWnd, L"WINDOW");
@@ -1214,6 +995,12 @@ public:
       int corner_ellipse = WINUTILS::ScaleDpiEx (6, uDpi);
 
       // Caption buttons
+      if (m_eHoverBtn == kHOVERBTN_Menu)
+      {
+         FillRect (hdc, &TBRects.rcMenu, m_ahBrush[kGDIBRUSH_TitlebarBtnHover]);
+      }
+      DrawMenuGlyph (hdc, TBRects.rcMenu, m_ahBrush[bFocus ? kGDIBRUSH_TitlebarItem_On : kGDIBRUSH_TitlebarItem_Off]);
+
       if (m_eHoverBtn == kHOVERBTN_Minimize)
       {
          FillRect (hdc, &TBRects.rcMinimize, m_ahBrush[kGDIBRUSH_TitlebarBtnHover]);
@@ -1281,8 +1068,9 @@ public:
                {
                   RECT aprcTab_Body[TAB_MAX_COUNT];
                   RECT aprcTab_BtnClose[TAB_MAX_COUNT];
+                  RECT rcBtnReload = { 0 };
                   RECT rcBtnAdd = { 0 };
-                  TabComputeLayout (aprcTab_Body, aprcTab_BtnClose, rcBtnAdd);
+                  TabComputeLayout (aprcTab_Body, aprcTab_BtnClose, rcBtnReload, rcBtnAdd);
 
                   int tab_iz;
                   for (tab_iz = 0; tab_iz < m_nTabCount; tab_iz++)
@@ -1307,8 +1095,7 @@ public:
                      RECT label_rect = aprcTab_Body[tab_iz];
                      label_rect.right = aprcTab_BtnClose[tab_iz].left;
                      label_rect.left += WINUTILS::ScaleDpiEx (8, uDpi);
-                     DrawTabIcon (hdc, label_rect, uDpi);
-                     DrawThemeTextEx (hTheme, hdc, 0, 0, m_pAppFrameTab[tab_iz]->Title ().c_str (), -1, DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS, &label_rect, &draw_theme_options);
+                     DrawTabLabel (hdc, hTheme, label_rect, uDpi, m_pAppFrameTab[tab_iz], draw_theme_options);
 
                      bool close_hot = (m_nTabIx_Hover == tab_iz && m_eHoverTab == kHOVERTAB_BtnClose);
                      if (close_hot)
@@ -1332,15 +1119,22 @@ public:
                      SelectObject (hdc, hpenOld);
 
                      rcTmp = aprcTab_Body[m_nTabIx_Active];
-                     rcTmp.right = aprcTab_BtnClose[m_nTabIx_Active].left;
+                     rcTmp.right = IsRectEmpty (&rcBtnReload) ? aprcTab_BtnClose[m_nTabIx_Active].left : rcBtnReload.left;
                      rcTmp.left += WINUTILS::ScaleDpiEx (8, uDpi);
                      rcTmp.bottom = aprcTab_Body[m_nTabIx_Active].bottom;
-                     DrawTabIcon (hdc, rcTmp, uDpi);
-                     DrawThemeTextEx (hTheme, hdc, 0, 0, m_pAppFrameTab[m_nTabIx_Active]->Title ().c_str (), -1, DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS, &rcTmp, &draw_theme_options);
+                     DrawTabLabel (hdc, hTheme, rcTmp, uDpi, m_pAppFrameTab[m_nTabIx_Active], draw_theme_options);
 
                      if (m_nTabIx_Hover == m_nTabIx_Active && m_eHoverTab == kHOVERTAB_BtnClose)
                      {
                         FillRect (hdc, &aprcTab_BtnClose[m_nTabIx_Active], m_ahBrush[kGDIBRUSH_TitlebarBtnHover]);
+                     }
+
+                     if (!IsRectEmpty (&rcBtnReload))
+                     {
+                        if (m_eHoverTab == kHOVERTAB_BtnReload)
+                           FillRect (hdc, &rcBtnReload, m_ahBrush[kGDIBRUSH_TitlebarBtnHover]);
+
+                        DrawTabReloadGlyph (hdc, rcBtnReload);
                      }
 
                      DrawTabCloseGlyph (hdc, aprcTab_BtnClose[m_nTabIx_Active]);
@@ -1397,9 +1191,40 @@ public:
          pt.x = GET_X_LPARAM (lParam);
          pt.y = GET_Y_LPARAM (lParam);
          UpdateHoverState (pt);
+         TrackLeave (TME_LEAVE);
       }
 
       return lResult;
+   }
+
+   // The canvas starts right under the tabs, and the mouse going there is not
+   // reported here any other way.
+   void TrackLeave (DWORD dwFlags)
+   {
+      TRACKMOUSEEVENT Track = { sizeof (TRACKMOUSEEVENT), dwFlags, m_hWnd, 0 };
+
+      TrackMouseEvent (&Track);
+   }
+
+   LRESULT onMouseLeave (bool& bDefWndProc)
+   {
+      UpdateHoverState ({ -1, -1 });
+      m_nTabIx_Press = -1;
+
+      return 0;
+   }
+
+   // Only an inactive window gets this. A click that brings the window forward
+   // by the tab already in front does no more than that.
+   void onMouseActivate ()
+   {
+      POINT pt;
+      RECT  rcTitlebar = GetTitleBarRect (m_hWnd);
+
+      GetCursorPos   (&pt);
+      ScreenToClient (m_hWnd, &pt);
+
+      m_bClickActivates = (PtInRect (&rcTitlebar, pt) != FALSE);
    }
 
    LRESULT onLButtonDown (bool& bDefWndProc, WPARAM wParam, LPARAM lParam)
@@ -1408,13 +1233,25 @@ public:
       POINT point;
       eHOVERTAB eHoverTab = kHOVERTAB_None;
       int nTabIx_Hover = -1;
+      bool bActivates = m_bClickActivates;
+
+      m_bClickActivates = false;
+      m_nTabIx_Press    = -1;
 
       if (m_nTabCount > 0)
       {
          point.x = GET_X_LPARAM (lParam);
          point.y = GET_Y_LPARAM (lParam);
 
-         if (TabPointHitTest (point, eHoverTab, nTabIx_Hover))
+         RECT           rcTitlebar = GetTitleBarRect (m_hWnd);
+         TITLEBAR_RECTS TBRects    = TBGetRects (m_hWnd, &rcTitlebar);
+
+         if (PtInRect (&TBRects.rcMenu, point))
+         {
+            ShowEllipsisMenu ();
+            bDefWndProc = false;
+         }
+         else if (TabPointHitTest (point, eHoverTab, nTabIx_Hover))
          {
             if (eHoverTab == kHOVERTAB_BtnAdd)
             {
@@ -1428,9 +1265,16 @@ public:
             }
             else if (eHoverTab == kHOVERTAB_Body && nTabIx_Hover >= 0)
             {
-               FrameTabActive (nTabIx_Hover, true);
-               InvalidateRect (m_hWnd, NULL, FALSE);
+               if (nTabIx_Hover != m_nTabIx_Active)
+               {
+                  FrameTabActive (nTabIx_Hover, true);
+                  InvalidateRect (m_hWnd, NULL, FALSE);
+               }
+               else if (!bActivates)
+                  m_nTabIx_Press = nTabIx_Hover;
             }
+            else if (eHoverTab == kHOVERTAB_BtnReload)
+               Reload (false);
 
             bDefWndProc = false;
          }
@@ -1439,27 +1283,35 @@ public:
       return lResult;
    }
 
+   // The drawer opens when a click on the tab in front is finished, so that a press
+   // can be the start of something else.
+   LRESULT onLButtonUp (bool& bDefWndProc, WPARAM wParam, LPARAM lParam)
+   {
+      POINT     point        = { GET_X_LPARAM (lParam), GET_Y_LPARAM (lParam) };
+      eHOVERTAB eHoverTab    = kHOVERTAB_None;
+      int       nTabIx_Hover = -1;
+
+      if (m_nTabIx_Press >= 0  &&  m_nTabIx_Press == m_nTabIx_Active  &&  TabPointHitTest (point, eHoverTab, nTabIx_Hover)  &&  eHoverTab == kHOVERTAB_Body  &&  nTabIx_Hover == m_nTabIx_Press)
+      {
+         ShowAddress ();
+         bDefWndProc = false;
+      }
+
+      m_nTabIx_Press = -1;
+
+      return 0;
+   }
+
    // The canvas SDL child is WS_EX_NOACTIVATE, so clicks there never take
-   // keyboard focus off whatever had it (the URL EDIT, a toolbar button).
-   // PARENTNOTIFY fires for child button downs -- pull focus back to the
-   // frame (unless the click was on the EDIT itself) so WASD / Space / other
-   // viewport keys reach the viewport and nothing else. lParam is the cursor
-   // in frame client coordinates, not a window.
+   // keyboard focus off whatever had it. PARENTNOTIFY fires for child button
+   // downs -- pull focus back to the frame so that keys reach the viewport.
    LRESULT onParentNotify (bool& bDefWndProc, WPARAM wParam, LPARAM lParam)
    {
       LRESULT lResult = 0;
       UINT uEvent = LOWORD (wParam);
-      POINT ptClick;
 
       if ((uEvent == WM_LBUTTONDOWN  ||  uEvent == WM_RBUTTONDOWN  ||  uEvent == WM_MBUTTONDOWN)  &&  GetFocus () != m_hWnd)
-      {
-         ptClick.x = GET_X_LPARAM (lParam);
-         ptClick.y = GET_Y_LPARAM (lParam);
-         ClientToScreen (m_hWnd, &ptClick);
-
-         if (m_hEdit == nullptr  ||  WindowFromPoint (ptClick) != m_hEdit)
-            SetFocus (m_hWnd);
-      }
+         SetFocus (m_hWnd);
 
       return lResult;
    }
@@ -1487,6 +1339,7 @@ public:
          GetCursorPos (&point);
          ScreenToClient (m_hWnd, &point);
          UpdateHoverState (point);
+         TrackLeave (TME_LEAVE | TME_NONCLIENT);
       }
 
       return lResult;
@@ -1514,6 +1367,7 @@ public:
       case kHOVERBTN_Close:           PostMessageW (m_hWnd, WM_CLOSE, 0, 0);                                break;
       case kHOVERBTN_Minimize:        ShowWindow (m_hWnd, SW_MINIMIZE);                                     break;
       case kHOVERBTN_Maximize:        ShowWindow (m_hWnd, IsWindowMax (m_hWnd) ? SW_NORMAL : SW_MAXIMIZE);  break;
+      case kHOVERBTN_Menu:
       case kHOVERBTN_None:            bDefWndProc = true;                                                   break;
       }
 
@@ -1550,62 +1404,9 @@ public:
       return lResult;
    }
 
-   LRESULT onDrawItem (bool& bDefWndProc, WPARAM wParam, LPARAM lParam)
-   {
-      LRESULT lResult = 0;
-      DRAWITEMSTRUCT* pDIS = reinterpret_cast<DRAWITEMSTRUCT*>(lParam);
-
-      if (pDIS  &&  pDIS->hwndItem == m_hwndSetting)
-      {
-         HDC      hdc        = pDIS->hDC;
-         RECT     rc         = pDIS->rcItem;
-         UINT     uDpi       = GetDpiForWindow (m_hWnd);
-         COLORREF bg         = m_bBtnEllipsisHover ? RGB (210, 212, 215) : RGB (228, 230, 232);
-         HBRUSH   brush      = CreateSolidBrush (bg);
-         LOGFONTW lf         = { 0 };
-         HFONT    hfntOld    = NULL;
-         HFONT    hfntTheme  = NULL;
-
-         FillRect (hdc, &rc, brush);
-         DeleteObject (brush);
-
-         if (SystemParametersInfoForDpi (SPI_GETICONTITLELOGFONT, sizeof (lf), &lf, false, uDpi) != FALSE)
-         {
-            if ((hfntTheme = CreateFontIndirectW (&lf)) != NULL)
-               hfntOld = (HFONT)SelectObject (hdc, hfntTheme);
-         }
-
-         SetBkMode    (hdc, TRANSPARENT);
-         SetTextColor (hdc, RGB (33, 33, 33));
-         DrawTextW (hdc, wszEllipsis, -1, &rc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-
-         if (hfntOld)
-         {
-            SelectObject (hdc, hfntOld);
-            DeleteObject (hfntTheme);
-         }
-
-         lResult     = TRUE;
-         bDefWndProc = false;
-      }
-
-      return lResult;
-   }
-
    LRESULT onSize (bool& bDefWndProc, WPARAM wParam, LPARAM lParam)
    {
       LRESULT lResult = 0;
-
-      HideUrlPopup ();
-
-      if (m_hEdit)
-         LayoutEdit ();
-
-      if (m_hwndSetting)
-      {
-         RECT rcBtn = GetBtnEllipsisRect ();
-         MoveWindow (m_hwndSetting, rcBtn.left, rcBtn.top, rcBtn.right - rcBtn.left, rcBtn.bottom - rcBtn.top, TRUE);
-      }
 
       // Only the active tab is drawn, so only it follows the window while it sizes;
       // onExitSizeMove resizes every tab, and NotifyChildReady sizes a tab again
@@ -1637,23 +1438,6 @@ public:
       return lResult;
    }
 
-   LRESULT onCtlColorEdit (bool& bDefWndProc, WPARAM wParam, LPARAM lParam)
-   {
-      LRESULT lResult = 0;
-
-      // Paint the URL edit's text on the pill background colour.
-      if (reinterpret_cast<HWND>(lParam) == m_hEdit)
-      {
-         HDC hdc = reinterpret_cast<HDC>(wParam);
-         SetBkColor   (hdc, crEditBknd);
-         SetTextColor (hdc, RGB (33, 33, 33));
-         lResult     = reinterpret_cast<LRESULT>(m_ahBrush[kGDIBRUSH_EditBknd]);
-         bDefWndProc = false;
-      }
-
-      return lResult;
-   }
-
    LRESULT onEraseBkgnd (bool& bDefWndProc, WPARAM wParam, LPARAM lParam)
    {
       LRESULT lResult = 0;
@@ -1661,26 +1445,12 @@ public:
       return lResult;
    }
 
-   void GetEditUrl (std::string& sUrl)
-   {
-      int nLength = GetWindowTextLength (m_hEdit);
-      char* pszBuffer = new char[nLength + 1];
-
-      GetWindowText (m_hEdit, pszBuffer, nLength + 1);
-
-      sUrl = pszBuffer;
-
-      delete[] pszBuffer;
-   }
-
    void Navigate (const std::string& sUrl)
    {
       if (m_nTabIx_Active >= 0)
       {
-         std::string sLocal = sUrl;
-
-         APPNATIVE::GetInstance ()->UrlHistory_Add (sLocal, m_eSession);
-         m_pAppFrameTab[m_nTabIx_Active]->Url (sLocal);
+         APPNATIVE::GetInstance ()->UrlHistory_Add (sUrl, m_eSession);
+         m_pAppFrameTab[m_nTabIx_Active]->Url (sUrl);
       }
    }
 
@@ -1727,438 +1497,15 @@ public:
       return lResult;
    }
 
-   LRESULT onUrlSubmit (bool& bDefWndProc, WPARAM wParam, LPARAM lParam)
-   {
-      LRESULT     lResult = 0;
-      std::string sUrl;
-
-      // A row chosen with the arrow keys takes precedence over the typed text;
-      // a row merely under the mouse pointer does not.
-      if (m_bUrlPopupOpen  &&  m_bUrlPopupKeyed  &&  m_nUrlPopupHover >= 0  &&  m_nUrlPopupHover < static_cast<int>(m_asUrlPopup.size ()))
-      {
-         sUrl = m_asUrlPopup[m_nUrlPopupHover];
-         m_bUrlPopupMute = true;
-         SetWindowTextA (m_hEdit, sUrl.c_str ());
-         m_bUrlPopupMute = false;
-      }
-      else
-      {
-         GetEditUrl (sUrl);
-      }
-
-      HideUrlPopup ();
-      Navigate (sUrl);
-      SetFocus (m_hWnd);
-
-      return lResult;
-   }
-
-   // === URL history dropdown (custom owner-drawn popup window) ===========
-
-   // Number of rows the popup will display for the current history snapshot.
-   int UrlPopupVisibleRows () const
-   {
-      int nRows = static_cast<int>(m_asUrlPopup.size ());
-
-      if (nRows > URL_POPUP_MAX_ROWS)
-         nRows = URL_POPUP_MAX_ROWS;
-
-      return nRows;
-   }
-
-   void ShowUrlPopup (bool bFilter)
-   {
-      if (bFilter)
-      {
-         std::string sQuery;
-
-         GetEditUrl (sQuery);
-         m_asUrlPopup = APPNATIVE::GetInstance ()->UrlHistory_Match (sQuery, m_eSession);
-      }
-      else
-      {
-         m_asUrlPopup = APPNATIVE::GetInstance ()->UrlHistory (m_eSession);
-      }
-
-      if (m_hUrlPopup  &&  !m_asUrlPopup.empty ()  &&  m_nUrlRowHeight > 0)
-      {
-         RECT  rcPill = GetEditRect ();
-         POINT ptTopLeft = { rcPill.left, rcPill.bottom };
-
-         ClientToScreen (m_hWnd, &ptTopLeft);
-
-         UINT uDpi    = GetDpiForWindow (m_hWnd);
-         int  nGap    = WINUTILS::ScaleDpiEx (3, uDpi);
-         int  nWidth  = rcPill.right - rcPill.left;
-         int  nHeight = UrlPopupVisibleRows () * m_nUrlRowHeight + 2;
-
-         m_nUrlPopupHover = -1;
-         m_bUrlPopupKeyed = false;
-         m_bUrlPopupOpen  = true;
-
-         SetWindowPos (m_hUrlPopup, HWND_TOPMOST, ptTopLeft.x, ptTopLeft.y + nGap, nWidth, nHeight,
-            SWP_NOACTIVATE | SWP_SHOWWINDOW);
-         InvalidateRect (m_hUrlPopup, NULL, TRUE);
-      }
-      else
-      {
-         HideUrlPopup ();
-      }
-   }
-
-   void HideUrlPopup ()
-   {
-      if (m_bUrlPopupOpen)
-      {
-         m_bUrlPopupOpen  = false;
-         m_nUrlPopupHover = -1;
-         m_bUrlPopupKeyed = false;
-
-         if (m_hUrlPopup)
-            ShowWindow (m_hUrlPopup, SW_HIDE);
-      }
-   }
-
-   void UrlPopupCommit (int nRow)
-   {
-      if (nRow >= 0  &&  nRow < static_cast<int>(m_asUrlPopup.size ()))
-      {
-         std::string sUrl = m_asUrlPopup[nRow];
-
-         m_bUrlPopupMute = true;
-         SetWindowTextA (m_hEdit, sUrl.c_str ());
-         m_bUrlPopupMute = false;
-         HideUrlPopup ();
-         Navigate (sUrl);
-         SetFocus (m_hWnd);   // return keyboard focus to the frame so WASD navigation resumes (the Edit keeps focus otherwise and the canvas is WS_EX_NOACTIVATE)
-      }
-   }
-
-   // Keyboard arrow navigation in the popup. nDirection is +1 (down) or -1 (up).
-   void UrlPopupKey (int nDirection)
-   {
-      if (!m_bUrlPopupOpen)
-      {
-         if (nDirection > 0)
-         {
-            ShowUrlPopup (m_bUrlPopupTyped);
-
-            if (m_bUrlPopupOpen  &&  UrlPopupVisibleRows () > 0)
-            {
-               m_nUrlPopupHover = 0;
-               m_bUrlPopupKeyed = true;
-               InvalidateRect (m_hUrlPopup, NULL, TRUE);
-            }
-         }
-      }
-      else
-      {
-         int nRows = UrlPopupVisibleRows ();
-
-         if (nRows > 0)
-         {
-            int nHover = m_nUrlPopupHover + nDirection;
-
-            if (nHover < 0)
-               nHover = 0;
-            else if (nHover >= nRows)
-               nHover = nRows - 1;
-
-            m_nUrlPopupHover = nHover;
-            m_bUrlPopupKeyed = true;
-            InvalidateRect (m_hUrlPopup, NULL, TRUE);
-         }
-      }
-   }
-
-   // Delete removes the row chosen with the arrow keys from the history and
-   // keeps the selection at the same place; a row merely under the mouse
-   // pointer is not chosen. False leaves the key to the edit box.
-   bool UrlPopupRemove ()
-   {
-      bool bResult = false;
-
-      if (m_bUrlPopupOpen  &&  m_bUrlPopupKeyed  &&  m_nUrlPopupHover >= 0  &&  m_nUrlPopupHover < static_cast<int>(m_asUrlPopup.size ()))
-      {
-         int nHover = m_nUrlPopupHover;
-
-         APPNATIVE::GetInstance ()->UrlHistory_Remove (m_asUrlPopup[nHover]);
-
-         ShowUrlPopup (m_bUrlPopupTyped);
-
-         if (m_bUrlPopupOpen)
-         {
-            int nRows = UrlPopupVisibleRows ();
-
-            m_nUrlPopupHover = nHover < nRows ? nHover : nRows - 1;
-            m_bUrlPopupKeyed = true;
-            InvalidateRect (m_hUrlPopup, NULL, TRUE);
-         }
-
-         bResult = true;
-      }
-
-      return bResult;
-   }
-
-   void PaintUrlPopup (HWND hWnd)
-   {
-      PAINTSTRUCT ps;
-      HDC         hdc = BeginPaint (hWnd, &ps);
-
-      if (hdc)
-      {
-         RECT rcClient = { 0 };
-         GetClientRect (hWnd, &rcClient);
-
-         FillRect (hdc, &rcClient, m_ahBrush[kGDIBRUSH_ToolbarBknd]);
-
-         HFONT hfntOld = m_hFontEdit ? (HFONT)SelectObject (hdc, m_hFontEdit) : NULL;
-         int   nPad    = UrlPillRadius ();
-         int   nRows   = UrlPopupVisibleRows ();
-
-         SetBkMode (hdc, TRANSPARENT);
-
-         for (int n = 0; n < nRows; n++)
-         {
-            RECT rcRow = { rcClient.left, n * m_nUrlRowHeight, rcClient.right, (n + 1) * m_nUrlRowHeight };
-
-            if (n == m_nUrlPopupHover)
-               FillRect (hdc, &rcRow, m_ahBrush[kGDIBRUSH_TitlebarBknd]);
-
-            SetTextColor (hdc, RGB (33, 33, 33));
-
-            RECT rcText = rcRow;
-            rcText.left  += nPad;
-            rcText.right -= nPad;
-
-            DrawTextA (hdc, m_asUrlPopup[n].c_str (), -1, &rcText,
-               DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
-         }
-
-         if (hfntOld)
-            SelectObject (hdc, hfntOld);
-
-         HPEN   hpenOld = (HPEN)SelectObject (hdc, m_ahPens[kGDIPEN_EditBorder]);
-         HBRUSH hbrOld  = (HBRUSH)SelectObject (hdc, GetStockObject (HOLLOW_BRUSH));
-
-         Rectangle (hdc, rcClient.left, rcClient.top, rcClient.right, rcClient.bottom);
-
-         SelectObject (hdc, hbrOld);
-         SelectObject (hdc, hpenOld);
-
-         EndPaint (hWnd, &ps);
-      }
-   }
-
-   void OnUrlPopupMouseMove (HWND hWnd, int nY)
-   {
-      int nRows = UrlPopupVisibleRows ();
-      int nRow  = m_nUrlRowHeight > 0 ? nY / m_nUrlRowHeight : -1;
-
-      if (nRow >= nRows)
-         nRow = -1;
-
-      if (nRow != m_nUrlPopupHover)
-      {
-         m_nUrlPopupHover = nRow;
-         m_bUrlPopupKeyed = false;
-         InvalidateRect (hWnd, NULL, TRUE);
-
-         TRACKMOUSEEVENT TrackMouseEvent_ = { sizeof (TRACKMOUSEEVENT), TME_LEAVE, hWnd, 0 };
-         TrackMouseEvent (&TrackMouseEvent_);
-      }
-   }
-
-   static void RegisterUrlPopupClass ()
-   {
-      static bool s_bRegistered = false;
-
-      if (!s_bRegistered)
-      {
-         WNDCLASSEXW WndClassExW = { 0 };
-
-         WndClassExW.cbSize        = sizeof (WNDCLASSEXW);
-         WndClassExW.lpfnWndProc   = UrlPopupProc;
-         WndClassExW.hInstance     = GetModuleHandleW (NULL);
-         WndClassExW.hCursor       = LoadCursor (NULL, IDC_ARROW);
-         WndClassExW.lpszClassName = wszUrlPopupClass;
-         WndClassExW.style         = CS_DROPSHADOW;
-
-         RegisterClassExW (&WndClassExW);
-         s_bRegistered = true;
-      }
-   }
-
-   static LRESULT CALLBACK UrlPopupProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
-   {
-      LRESULT lResult = 0;
-      Impl*   pImpl   = reinterpret_cast<Impl*>(GetWindowLongPtr (hWnd, GWLP_USERDATA));
-
-      if (message == WM_CREATE)
-      {
-         CREATESTRUCT* pCreate = reinterpret_cast<CREATESTRUCT*>(lParam);
-         SetWindowLongPtr (hWnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(pCreate->lpCreateParams));
-      }
-      else if (pImpl  &&  message == WM_PAINT)
-      {
-         pImpl->PaintUrlPopup (hWnd);
-      }
-      else if (message == WM_ERASEBKGND)
-      {
-         lResult = 1;
-      }
-      else if (pImpl  &&  message == WM_MOUSEMOVE)
-      {
-         pImpl->OnUrlPopupMouseMove (hWnd, static_cast<int>(static_cast<short>(HIWORD (lParam))));
-      }
-      else if (pImpl  &&  message == WM_MOUSELEAVE)
-      {
-         pImpl->m_nUrlPopupHover = -1;
-         pImpl->m_bUrlPopupKeyed = false;
-         InvalidateRect (hWnd, NULL, TRUE);
-      }
-      else if (pImpl  &&  message == WM_LBUTTONDOWN)
-      {
-         int nY   = static_cast<int>(static_cast<short>(HIWORD (lParam)));
-         int nRow = pImpl->m_nUrlRowHeight > 0 ? nY / pImpl->m_nUrlRowHeight : -1;
-         pImpl->UrlPopupCommit (nRow);
-      }
-      else
-      {
-         lResult = DefWindowProc (hWnd, message, wParam, lParam);
-      }
-
-      return lResult;
-   }
-
-   
-   static LRESULT CALLBACK EditSubclassProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam, UINT_PTR /*uIdSubclass*/, DWORD_PTR dwRefData)
-   {
-      LRESULT lResult  = 0;
-      bool    bHandled = false;
-      Impl*   pImpl    = reinterpret_cast<Impl*>(dwRefData);
-
-      if (pImpl && message == WM_ERASEBKGND)
-      {
-         RECT rcClient = { 0 };
-
-         GetClientRect (hWnd, &rcClient);
-         FillRect (reinterpret_cast<HDC>(wParam), &rcClient, pImpl->m_ahBrush[kGDIBRUSH_EditBknd]);
-         bHandled = true;
-      }
-      else if (message == WM_GETDLGCODE)
-      {
-         return DLGC_WANTALLKEYS; // <-- THIS prevents the beep
-      }
-      else if (pImpl  &&  message == WM_KEYDOWN)
-      {
-         if (wParam == VK_RETURN)
-         {
-            // Post the submit to the frame window the subclass was bound to.
-            PostMessage (pImpl->m_hWnd, WM_URL_SUBMIT, 0, 0);
-            return 0;
-         }
-         else if (wParam == VK_DOWN)
-         {
-            pImpl->UrlPopupKey (+1);
-            return 0;
-         }
-         else if (wParam == VK_UP)
-         {
-            pImpl->UrlPopupKey (-1);
-            return 0;
-         }
-         else if (wParam == VK_DELETE)
-         {
-            if (pImpl->UrlPopupRemove ())
-               return 0;
-         }
-         else if (wParam == VK_ESCAPE)
-         {
-            if (pImpl->m_bUrlPopupOpen)
-            {
-               pImpl->HideUrlPopup ();
-               return 0;
-            }
-         }
-      }
-      else if (pImpl  &&  message == WM_LBUTTONDOWN)
-      {
-         // Re-open the dropdown when the URL bar is clicked while it already
-         // has focus -- e.g. after Escape dismissed it. When the click is what
-         // gives the edit focus, EN_SETFOCUS opens it instead, so skip here to
-         // avoid a double-open. Falls through to DefSubclassProc so the caret
-         // still positions normally.
-         if (GetFocus () == hWnd  &&  !pImpl->m_bUrlPopupOpen)
-            pImpl->ShowUrlPopup (false);
-      }
-      else if (message == WM_CHAR)
-      {
-         // TranslateMessage still synthesizes a WM_CHAR (0x0D / 0x0A) for Enter
-         // even though WM_KEYDOWN was handled above. A single-line EDIT calls
-         // MessageBeep on a carriage-return char it can't insert, so swallow it.
-         if (wParam == VK_RETURN  ||  wParam == '\n')
-            return 0;
-      }
-
-      if (!bHandled)
-         lResult = DefSubclassProc (hWnd, message, wParam, lParam);
-      else
-         lResult = 1;
-
-      return lResult;
-   }
-
-   static LRESULT CALLBACK BtnEllipsisSubclassProc (HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam, UINT_PTR /*uIdSubclass*/, DWORD_PTR dwRefData)
-   {
-      Impl* pImpl = reinterpret_cast<Impl*>(dwRefData);
-
-      if (pImpl)
-      {
-         if (message == WM_MOUSEMOVE  &&  !pImpl->m_bBtnEllipsisHover)
-         {
-            pImpl->m_bBtnEllipsisHover = true;
-
-            TRACKMOUSEEVENT tme = { sizeof (tme) };
-            tme.dwFlags   = TME_LEAVE;
-            tme.hwndTrack = hWnd;
-            TrackMouseEvent (&tme);
-
-            InvalidateRect (hWnd, NULL, FALSE);
-         }
-         else if (message == WM_MOUSELEAVE  &&  pImpl->m_bBtnEllipsisHover)
-         {
-            pImpl->m_bBtnEllipsisHover = false;
-            InvalidateRect (hWnd, NULL, FALSE);
-         }
-      }
-
-      return DefSubclassProc (hWnd, message, wParam, lParam);
-   }
-
 public:
    APPFRAME_NATIVE*              m_pAppFrame;
    HINSTANCE                     m_hInst;
    HWND                          m_hWnd;
-   HWND                          m_hEdit;          // URL edit field (Chrome-style pill)
-   HWND                          m_hUrlPopup;      // owner-drawn history dropdown window
-   bool                          m_bUrlPopupOpen;
-   int                           m_nUrlPopupHover; // highlighted history row (-1 = none)
-   bool                          m_bUrlPopupKeyed; // highlight was chosen with the arrow keys and nothing typed since
-   bool                          m_bUrlPopupTyped; // true after the user edits the bar; filter the dropdown from then on
-   bool                          m_bUrlPopupMute;  // true while the bar text is set programmatically
-   int                           m_nUrlRowHeight;  // pixel height of one history row
-   std::vector<std::string>      m_asUrlPopup;     // history snapshot shown while open
-   HFONT                         m_hFontEdit;
-   HWND                          m_hwndSetting;
-   bool                          m_bBtnEllipsisHover;
    LOGGER*                       m_pLogger;
    SNEEZE::ENGINE*               m_pSneeze;
 
    HMENU                         m_hPopupMenu;
    HMENU                         m_hLogLevelMenu;
-   HICON                         m_hTabIcon;
 
    APPFRAMETAB_NATIVE*           m_pAppFrameTab[TAB_MAX_COUNT];
    int                           m_nTabCount;
@@ -2167,7 +1514,8 @@ public:
    int                           m_nTabIx_Hover;
    int                           m_nTabIx_Active;
 
-   SETTINGS_RML*                 m_pSettingsRml;
+   bool                          m_bClickActivates;   // the click being handled brought the window forward
+   int                           m_nTabIx_Press;      // the tab in front, while a press on it may become a click, or -1
 
    SNEEZE::CONTEXT::eSESSION     m_eSession;
    std::string                   m_sUrl_Launch;
@@ -2261,7 +1609,6 @@ LRESULT CALLBACK APPFRAME_NATIVE::WndProc (HWND hWnd, UINT message, WPARAM wPara
          break;
 
       case WM_CLOSE:
-         pImpl->Settings_Close ();
          DestroyWindow (hWnd);
          bDefWndProc = false;
          break;
@@ -2271,23 +1618,24 @@ LRESULT CALLBACK APPFRAME_NATIVE::WndProc (HWND hWnd, UINT message, WPARAM wPara
       case WM_NCHITTEST:            lResult = pImpl->onNCHitTest       (bDefWndProc, wParam, lParam);         break;
       case WM_PAINT:                lResult = pImpl->onPaint           (bDefWndProc, wParam, lParam);         break;
       case WM_MOUSEMOVE:            lResult = pImpl->onMouseMove       (bDefWndProc, wParam, lParam);         break;
+      case WM_MOUSELEAVE:
+      case WM_NCMOUSELEAVE:         lResult = pImpl->onMouseLeave      (bDefWndProc);                         break;
+      case WM_MOUSEACTIVATE:                  pImpl->onMouseActivate   ();                                    break;
       case WM_LBUTTONDOWN:          lResult = pImpl->onLButtonDown     (bDefWndProc, wParam, lParam);         break;
+      case WM_LBUTTONUP:            lResult = pImpl->onLButtonUp       (bDefWndProc, wParam, lParam);         break;
       case WM_PARENTNOTIFY:         lResult = pImpl->onParentNotify    (bDefWndProc, wParam, lParam);         break;
       case WM_NCMOUSEMOVE:          lResult = pImpl->onNCMouseMove     (bDefWndProc, wParam, lParam);         break;
       case WM_NCLBUTTONDOWN:        lResult = pImpl->onNCLButtonDown   (bDefWndProc, wParam, lParam);         break;
       case WM_NCLBUTTONUP:          lResult = pImpl->onNCLButtonUp     (bDefWndProc, wParam, lParam);         break;
       case WM_NCRBUTTONUP:          lResult = pImpl->onNCRButtonUp     (bDefWndProc, wParam, lParam);         break;
-      case WM_DRAWITEM:             lResult = pImpl->onDrawItem        (bDefWndProc, wParam, lParam);         break;
       case WM_SIZE:                 lResult = pImpl->onSize            (bDefWndProc, wParam, lParam);         break;
       case WM_EXITSIZEMOVE:         lResult = pImpl->onExitSizeMove    (bDefWndProc, wParam, lParam);         break;
       case WM_GETMINMAXINFO:        lResult = pImpl->onGetMinMaxInfo   (bDefWndProc, wParam, lParam);         break;
-      case WM_CTLCOLOREDIT:         lResult = pImpl->onCtlColorEdit    (bDefWndProc, wParam, lParam);         break;
       case WM_ERASEBKGND:           lResult = pImpl->onEraseBkgnd      (bDefWndProc, wParam, lParam);         break;
       case WM_KEYDOWN:
       case WM_CHAR:
       case WM_IME_STARTCOMPOSITION: lResult = pImpl->onTyping          (bDefWndProc, message, wParam);        break;
 
-      case WM_URL_SUBMIT:           lResult = pImpl->onUrlSubmit (bDefWndProc, wParam, lParam);               break;
       case WM_LAUNCH:               lResult = pImpl->onLaunch    (bDefWndProc);                               break;
       case WM_COPYDATA:             lResult = pImpl->onCopyData  (bDefWndProc, lParam);                      break;
 
@@ -2298,40 +1646,9 @@ LRESULT CALLBACK APPFRAME_NATIVE::WndProc (HWND hWnd, UINT message, WPARAM wPara
       case WM_COMMAND:
          {
             int wmId = LOWORD (wParam);
-            int nNotifyCode = HIWORD (wParam);
 
             switch (wmId)
             {
-            case IDC_BTN_ELLIPSIS:
-               if (nNotifyCode == BN_CLICKED)
-               {
-                  pImpl->ShowEllipsisMenu ();
-               }
-               break;
-
-            case IDC_URL_EDIT:
-               if (nNotifyCode == EN_SETFOCUS)
-               {
-                  pImpl->m_bUrlPopupTyped = false;
-                  pImpl->ShowUrlPopup (false);
-               }
-               else if (nNotifyCode == EN_KILLFOCUS)
-               {
-                  pImpl->m_bUrlPopupTyped = false;
-                  pImpl->HideUrlPopup ();
-               }
-               else if (nNotifyCode == EN_CHANGE)
-               {
-                  pImpl->m_bUrlPopupKeyed = false;
-
-                  if (!pImpl->m_bUrlPopupMute  &&  GetFocus () == pImpl->m_hEdit)
-                  {
-                     pImpl->m_bUrlPopupTyped = true;
-                     pImpl->ShowUrlPopup (true);
-                  }
-               }
-               break;
-
             case IDM_WINDOW_PERSISTENT:
                pImpl->m_pAppFrame->m_pController->Window_OnNew (pImpl->m_pAppFrame, SNEEZE::CONTEXT::kSESSION_PERSISTENT);
                break;
@@ -2348,6 +1665,8 @@ LRESULT CALLBACK APPFRAME_NATIVE::WndProc (HWND hWnd, UINT message, WPARAM wPara
 
             case IDM_RELOAD:                 pImpl->Reload (false);                          break;
             case IDM_RELOAD_RESET:           pImpl->Reload (true);                           break;
+            case IDM_ADDRESS:                pImpl->ShowAddress ();                          break;
+            case IDM_MENU:                   pImpl->ToggleMenu ();                           break;
 
             case IDM_INSPECTOR_RML:          pImpl->ToggleInspector ();                      break;
             case IDM_RELEASE_NOTES:          pImpl->ShowReleaseNotes ();                     break;

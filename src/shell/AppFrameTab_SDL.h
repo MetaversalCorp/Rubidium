@@ -19,6 +19,7 @@
 // canvas reuses the host window directly.
 
 #include "inspector/InspectorRml.h"
+#include "shell/TabHud.h"
 
 #include <SDL3/SDL_events.h>
 
@@ -27,7 +28,7 @@
 
 namespace RUBIDIUM
 {
-   class APPFRAMETAB_SDL
+   class APPFRAMETAB_SDL : public ITABHUD
    {
    public:
       APPFRAMETAB_SDL (SNEEZE::ENGINE* pSneeze, LOGGER* pLogger);
@@ -37,7 +38,10 @@ namespace RUBIDIUM
       // on Linux, or the host SDL_Window* on macOS / iOS / Android.
       bool Init (void* pParentNative, int nContentTop, int nWidth, int nHeight, SNEEZE::CONTEXT::eSESSION eSession);
 
+      // ProcessInput is for the tab in front; Tick for every tab, after it. Tick
+      // can replace the tab's context, and the viewport with it.
       void ProcessInput ();
+      void Tick ();
       void Show (bool bShow);
       void Resize (int nWidth, int nHeight, int nContentTop);
 
@@ -56,15 +60,19 @@ namespace RUBIDIUM
       void ToggleInspector ();
 
       // Accessors
-      const std::string& Title () const;
+      TABHUD*            TabHud () const;
       const std::string& Url   () const;
       CANVAS*            Canvas () const;
       SNEEZE::VIEWPORT*  Viewport () const;
 
       // Modifiers
-      void Title  (const std::string& sTitle);
       void Url    (const std::string& sUrl);
       void Reload (bool bReset);
+
+   private: // ITABHUD
+      void TabHud_Wake   () override;
+      void TabHud_Go     (const std::string& sUrl) override;
+      void TabHud_Reload () override;
 
    private:
       LOGGER*                    m_pLogger;
@@ -75,10 +83,9 @@ namespace RUBIDIUM
       SNEEZE::VIEWPORT*          m_pViewport;
       SNEEZE::ICONTEXT*          m_pCtxHost;
       SNEEZE::IVIEWPORT*         m_pVPHost;
-      SNEEZE::HUD*               m_pHud;
+      TABHUD*                    m_pTabHud;
       SNEEZE::DESKTOP*           m_pDesktop;
 
-      std::string                m_sTitle;
       std::string                m_sUrl;
       SNEEZE::CONTEXT::eSESSION  m_eSession;
       bool                       m_bActive;

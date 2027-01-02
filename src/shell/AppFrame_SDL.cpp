@@ -31,10 +31,8 @@ APPFRAME_SDL::APPFRAME_SDL (IAPPWINDOW* pController, SNEEZE::ENGINE* pSneeze, LO
    m_pWindow (nullptr),
    m_nTabCount (0),
    m_nTabIx_Active (-1),
-   m_pSettingsRml (nullptr),
    m_eSession (SNEEZE::CONTEXT::kSESSION_PERSISTENT),
    m_bOpen (false),
-   m_bCanvasMouseDown (false),
    m_nWindowID_Typing (0),
    m_rcTyping {}
 #if defined(RUBIDIUM_PLATFORM_MACOS)
@@ -57,7 +55,7 @@ bool APPFRAME_SDL::Initialize (int nWidth, int nHeight, const char* sTitle, SNEE
    m_eSession = eSession;
 
 #if defined(RUBIDIUM_PLATFORM_LINUX) || defined(RUBIDIUM_PLATFORM_MACOS)
-   // Desktop chrome (tab strip + URL bar) in its own SDL/RmlUi window. Each
+   // Desktop chrome (the tab strip) in its own SDL/RmlUi window. Each
    // tab's Filament canvas is docked below ChromeHeight(). On Linux the canvas
    // is reparented with XReparentWindow. On macOS the Metal view is a subview
    // of this chrome window. See CANVAS_NATIVE.
@@ -110,12 +108,6 @@ bool APPFRAME_SDL::Initialize (int nWidth, int nHeight, const char* sTitle, SNEE
 
 void APPFRAME_SDL::Shutdown ()
 {
-   if (m_pSettingsRml)
-   {
-      delete m_pSettingsRml;
-      m_pSettingsRml = nullptr;
-   }
-
    for (int nTab = 0; nTab < m_nTabCount; nTab++)
    {
       delete m_apTab[nTab];
@@ -221,7 +213,7 @@ void APPFRAME_SDL::FrameTabActive (int nTabIx, bool bHideOld)
       m_apTab[m_nTabIx_Active]->ViewportAttach ();
 
       if (m_pWindow)
-         SDL_SetWindowTitle (m_pWindow, m_apTab[m_nTabIx_Active]->Title ().c_str ());
+         SDL_SetWindowTitle (m_pWindow, m_apTab[m_nTabIx_Active]->TabHud ()->Name ().c_str ());
    }
 }
 
@@ -262,14 +254,12 @@ void APPFRAME_SDL::FrameTabsRefresh ()
 {
    if (m_pChrome)
    {
-      std::vector<std::string> asTitle;
+      std::vector<CHROME_TAB> aTab;
+
       for (int nTab = 0; nTab < m_nTabCount; nTab++)
-         asTitle.push_back (m_apTab[nTab]->Title ());
+         aTab.push_back ({ m_apTab[nTab]->TabHud ()->Name (), m_apTab[nTab]->TabHud ()->Image (), m_apTab[nTab]->TabHud ()->Logo () });
 
-      m_pChrome->SetTabs (asTitle, m_nTabIx_Active);
-
-      if (m_nTabIx_Active >= 0)
-         m_pChrome->SetUrl (m_apTab[m_nTabIx_Active]->Url ());
+      m_pChrome->SetTabs (aTab, m_nTabIx_Active);
    }
 }
 
@@ -339,32 +329,31 @@ void APPFRAME_SDL::ProcessInput ()
    if (m_pChrome)
       m_pChrome->SetModalBlocked (bModal);
 
-   // Clicking the 3D view hands the keyboard back to the viewport. The canvas is
-   // a child window that never takes focus off the chrome by itself, so without
-   // this the address bar keeps capturing keys after it has been clicked once and
-   // the movement keys stay dead. Rising edge only -- a held button must not keep
-   // re-blurring. Mirrors the Win32 frame's WM_PARENTNOTIFY focus hand-back.
-   if (!bModal  &&  m_pChrome  &&  m_nTabIx_Active >= 0)
-   {
-      CANVAS* pCanvas = m_apTab[m_nTabIx_Active]->Canvas ();
-      bool    bDown   = pCanvas  &&  (pCanvas->bMouseLeft  ||  pCanvas->bMouseRight);
-
-      if (bDown  &&  !m_bCanvasMouseDown)
-         m_pChrome->BlurTextEntry ();
-
-      m_bCanvasMouseDown = bDown;
-   }
-
    if (m_nTabIx_Active >= 0)
    {
       m_apTab[m_nTabIx_Active]->BlockInput (bModal);
       m_apTab[m_nTabIx_Active]->ProcessInput ();
    }
 
-   TypingFollow ();
+   bool bChanged = false;
 
-   if (m_pSettingsRml)
-      m_pSettingsRml->Tick ();
+   for (int nTab = 0; nTab < m_nTabCount; nTab++)
+   {
+      m_apTab[nTab]->Tick ();
+
+      if (m_apTab[nTab]->TabHud ()->Changed_Take ())
+      {
+         bChanged = true;
+
+         if (nTab == m_nTabIx_Active  &&  m_pWindow)
+            SDL_SetWindowTitle (m_pWindow, m_apTab[nTab]->TabHud ()->Name ().c_str ());
+      }
+   }
+
+   if (bChanged)
+      FrameTabsRefresh ();
+
+   TypingFollow ();
 }
 
 bool APPFRAME_SDL::Typing (SDL_Event& Event)
@@ -373,7 +362,7 @@ bool APPFRAME_SDL::Typing (SDL_Event& Event)
    SDL_WindowID nWindowID = (Event.type == SDL_EVENT_TEXT_INPUT) ? Event.text.windowID : Event.key.windowID;
 
    // The canvas is a child window on Linux, and its keys can come with no window.
-   if (m_nTabIx_Active >= 0  &&  !(m_pChrome  &&  m_pChrome->IsUrlBarFocused ())  &&  (nWindowID == 0  ||  OwnsWindowID (nWindowID)))
+   if (m_nTabIx_Active >= 0  &&  (nWindowID == 0  ||  OwnsWindowID (nWindowID)))
    {
       APPFRAMETAB_SDL* pTab = m_apTab[m_nTabIx_Active];
 
@@ -385,12 +374,11 @@ bool APPFRAME_SDL::Typing (SDL_Event& Event)
 }
 
 // SDL sends text only to a window that asked for it, and asking is what brings
-// up an on-screen keyboard. The address bar asks for itself.
+// up an on-screen keyboard.
 void APPFRAME_SDL::TypingFollow ()
 {
-   bool              bUrlBar   = m_pChrome  &&  m_pChrome->IsUrlBarFocused ();
    SNEEZE::VIEWPORT* pViewport = (m_nTabIx_Active >= 0) ? m_apTab[m_nTabIx_Active]->Viewport () : nullptr;
-   SNEEZE::FIELD     Field     = (pViewport  &&  !bUrlBar) ? pViewport->Field () : SNEEZE::FIELD ();
+   SNEEZE::FIELD     Field     = pViewport ? pViewport->Field () : SNEEZE::FIELD ();
    SDL_Window*       pWindow   = SDL_GetKeyboardFocus ();
    SDL_WindowID      nWindowID = pWindow ? SDL_GetWindowID (pWindow) : 0;
 
@@ -401,7 +389,7 @@ void APPFRAME_SDL::TypingFollow ()
    {
       SDL_Window* pWindow_Typing = SDL_GetWindowFromID (m_nWindowID_Typing);
 
-      if (pWindow_Typing  &&  !(bUrlBar  &&  pWindow_Typing == m_pChrome->Window ()))
+      if (pWindow_Typing)
          SDL_StopTextInput (pWindow_Typing);
    }
 
@@ -440,21 +428,15 @@ bool APPFRAME_SDL::MovementKeysSuppressed () const
 {
    bool bResult = false;
 
-   if (m_pChrome  &&  m_pChrome->IsUrlBarFocused ())
-      bResult = true;
-   else
-   {
-      SDL_Window* pFocusWindow = SDL_GetKeyboardFocus ();
+   SDL_Window* pFocusWindow = SDL_GetKeyboardFocus ();
 
-      // Inspector / Settings popups enable text input on their own windows --
-      // mute viewport movement while the user is typing there. The chrome
-      // window is handled above via IsUrlBarFocused; do not treat chrome text
-      // input as a blanket suppressor (that killed WASD after any chrome click).
-      if (pFocusWindow  &&  SDL_TextInputActive (pFocusWindow))
-      {
-         if (!m_pChrome  ||  pFocusWindow != m_pChrome->Window ())
-            bResult = true;
-      }
+   // The Inspector takes text in its own window -- mute viewport movement while
+   // the user is typing there. The chrome window takes it only for a field in the
+   // HUD or the scene, and the canvas sees to that itself.
+   if (pFocusWindow  &&  SDL_TextInputActive (pFocusWindow))
+   {
+      if (!m_pChrome  ||  pFocusWindow != m_pChrome->Window ())
+         bResult = true;
    }
 
    return bResult;
@@ -479,7 +461,9 @@ void* APPFRAME_SDL::NativeWindow () const
 
 void APPFRAME_SDL::Chrome_OnTabSelect (int nTabIx)
 {
-   if (nTabIx >= 0  &&  nTabIx < m_nTabCount)
+   if (nTabIx == m_nTabIx_Active)
+      Address_Open ();
+   else if (nTabIx >= 0  &&  nTabIx < m_nTabCount)
    {
       FrameTabActive (nTabIx, true);
       FrameTabsRefresh ();
@@ -496,19 +480,30 @@ void APPFRAME_SDL::Chrome_OnTabAdd ()
    FrameTabAdd ();
 }
 
-void APPFRAME_SDL::Chrome_OnUrlSubmit (const std::string& sUrl)
+void APPFRAME_SDL::Chrome_OnTabReload ()
+{
+   Reload (false);
+}
+
+void APPFRAME_SDL::Navigate (const std::string& sUrl)
 {
    if (m_nTabIx_Active >= 0)
    {
       APPNATIVE::GetInstance ()->UrlHistory_Add (sUrl, m_eSession);
       m_apTab[m_nTabIx_Active]->Url (sUrl);
-      FrameTabsRefresh ();
    }
 }
 
-std::vector<std::string> APPFRAME_SDL::Chrome_UrlHistory (const std::string& sQuery) const
+void APPFRAME_SDL::Address_Open ()
 {
-   return APPNATIVE::GetInstance ()->UrlHistory_Match (sQuery, m_eSession);
+   if (m_nTabIx_Active >= 0)
+      m_apTab[m_nTabIx_Active]->TabHud ()->Address_Open ();
+}
+
+void APPFRAME_SDL::Menu_Toggle ()
+{
+   if (m_nTabIx_Active >= 0)
+      m_apTab[m_nTabIx_Active]->TabHud ()->Menu_Toggle ();
 }
 
 void APPFRAME_SDL::Chrome_OnExit ()
@@ -560,39 +555,11 @@ bool APPFRAME_SDL::OwnsWindowID (SDL_WindowID nWindowID) const
    return bOwns;
 }
 
-// Always bring the Settings window to the front rather than toggling it (this
-// de-minimizes it); only its own close button closes it, as on Win32.
+// The browser's settings are in the HUD of the tab in front.
 void APPFRAME_SDL::Chrome_OnSettings ()
 {
-   if (!m_pSettingsRml)
-   {
-      m_pSettingsRml = new SETTINGS_RML ();
-
-      if (m_pSettingsRml->Initialize ())
-      {
-         m_pSettingsRml->Host (this);
-         m_pSettingsRml->SetOwner (m_pWindow);
-      }
-      else
-      {
-         m_pLogger->Log (LOGGER::kLOGLEVEL_Warning, "APPFRAME_SDL", "Settings window failed to initialize");
-         delete m_pSettingsRml;
-         m_pSettingsRml = nullptr;
-      }
-   }
-
-   if (m_pSettingsRml)
-      m_pSettingsRml->Show ();
-}
-
-SNEEZE::VIEWPORT* APPFRAME_SDL::Settings_Viewport ()
-{
-   SNEEZE::VIEWPORT* pResult = nullptr;
-
-   if (m_nTabIx_Active >= 0  &&  m_nTabIx_Active < m_nTabCount)
-      pResult = m_apTab[m_nTabIx_Active]->Viewport ();
-
-   return pResult;
+   if (m_nTabIx_Active >= 0)
+      m_apTab[m_nTabIx_Active]->TabHud ()->Settings_Open ();
 }
 
 void APPFRAME_SDL::Chrome_OnReleaseNotes ()
@@ -616,13 +583,6 @@ void APPFRAME_SDL::DismissChromeMenuIfClickOutside (SDL_Event& Event)
        && pClickWindow != m_pChrome->Window ()
        && pClickWindow != m_pChrome->MenuWindow ())
          m_pChrome->DismissMenu ();
-
-      // The URL history dropdown is dismissed on any click that is neither in
-      // the chrome (a click there re-opens / submits) nor in the dropdown itself.
-      if (m_pChrome->UrlDropOpen ()
-       && pClickWindow != m_pChrome->Window ()
-       && pClickWindow != m_pChrome->UrlDropWindow ())
-         m_pChrome->DismissUrlDrop ();
    }
 }
 #endif

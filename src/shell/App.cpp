@@ -120,6 +120,17 @@ void APP::Storage_Set (SNEEZE::eSILO_SCOPE eScope, const std::string& sPath, con
       m_pSilo->Set (eScope, sPath, jValue);
 }
 
+bool APP::Storage_Has (SNEEZE::eSILO_SCOPE eScope, const std::string& sPath) const
+{
+   return m_pSilo  &&  m_pSilo->Has (eScope, sPath);
+}
+
+void APP::Storage_Remove (SNEEZE::eSILO_SCOPE eScope, const std::string& sPath)
+{
+   if (Storage_Has (eScope, sPath))
+      m_pSilo->Remove (eScope, sPath);
+}
+
 // ---------------------------------------------------------------------------
 // Import of settings.json, where earlier versions kept everything
 // ---------------------------------------------------------------------------
@@ -171,24 +182,16 @@ void APP::Settings_Import ()
 
          if (jSettings.is_object ())
          {
-            SNEEZE::ENGINE::CONFIG        Config;
-            SNEEZE::ENGINE::USER_DEFAULT& Default = Config.Default;
-            nlohmann::json                jUser   = nlohmann::json::object ();
-            nlohmann::json                jDevice = nlohmann::json::object ();
+            SNEEZE::ENGINE::CONFIG Config;
+            nlohmann::json         jUser   = nlohmann::json::object ();
+            nlohmann::json         jDevice = nlohmann::json::object ();
 
             m_pSneeze->GetConfig (Config);
 
             Settings_Read (jSettings, "/developer/guides/body",  Config.bGuides_Body);
             Settings_Read (jSettings, "/developer/guides/orbit", Config.bGuides_Orbit);
             Settings_Read (jSettings, "/developer/labels/body",  Config.bLabels_Body);
-            Settings_Read (jSettings, "/developer/hud",          Config.bHud);
             Settings_Read (jSettings, "/movement/scale",         Config.fMoveScale);
-
-            Default.bAmbient     = Settings_Read (jSettings, "/defaults/ambient",      Default.fAmbient);
-            Default.bZoom        = Settings_Read (jSettings, "/defaults/zoom",         Default.fZoom);
-            Default.bSpread      = Settings_Read (jSettings, "/defaults/spread",       Default.fSpread);
-            Default.bTimeScale   = Settings_Read (jSettings, "/defaults/timescale",    Default.fTimeScale);
-            Default.bTrailLength = Settings_Read (jSettings, "/defaults/trail_length", Default.fTrailLength);
 
             m_pSneeze->SetConfig (Config);
 
@@ -200,7 +203,6 @@ void APP::Settings_Import ()
 
             Settings_Copy (jSettings, "/window",            jDevice, "/window/browser");
             Settings_Copy (jSettings, "/inspector_rml",     jDevice, "/window/inspector");
-            Settings_Copy (jSettings, "/settings_window",   jDevice, "/window/settings");
             Settings_Copy (jSettings, "/updater",           jDevice, "/updater");
             Settings_Copy (jSettings, "/release_notes",     jDevice, "/release_notes");
             Settings_Copy (jSettings, "/logger",            jDevice, "/logger");

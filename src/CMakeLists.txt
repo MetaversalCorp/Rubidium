@@ -472,6 +472,7 @@ set (SHELL_HEADERS
    shell/App_SDL.h
    shell/AppFrame.h
    shell/AppFrameTab.h
+   shell/TabHud.h
    shell/AppFrameTab_SDL.h
    shell/AppFrame_SDL.h
    shell/ChromeRml.h
@@ -488,6 +489,7 @@ set (SHELL_HEADERS
 set (SHELL_SOURCES
    shell/App.cpp
    shell/AppFrame.cpp
+   shell/TabHud.cpp
    shell/MacChrome.mm
    shell/App_Win32.cpp        shell/AppFrame_Win32.cpp  shell/AppFrameTab.cpp  shell/WinUtils.cpp
    shell/App_SDL.cpp          shell/AppFrame_SDL.cpp    shell/AppFrameTab_SDL.cpp  shell/ChromeRml.cpp  shell/UrlBarRml.cpp
@@ -503,6 +505,7 @@ if (WIN32)
    set (SHELL_SOURCES_PLATFORM
       shell/App.cpp
       shell/AppFrame.cpp
+      shell/TabHud.cpp
       shell/App_Win32.cpp  shell/AppFrame_Win32.cpp  shell/AppFrameTab.cpp  shell/WinUtils.cpp
    )
    set (MAIN_SOURCES main_Win32.cpp)
@@ -510,6 +513,7 @@ else ()
    set (SHELL_SOURCES_PLATFORM
       shell/App.cpp
       shell/AppFrame.cpp
+      shell/TabHud.cpp
       shell/App_SDL.cpp  shell/AppFrame_SDL.cpp  shell/AppFrameTab_SDL.cpp  shell/ChromeRml.cpp  shell/UrlBarRml.cpp
    )
    set (MAIN_SOURCES main_SDL.cpp)
@@ -646,12 +650,6 @@ set (INSPECTOR_HEADERS
    inspector/security/Security.h
    inspector/compositor/Compositor.h
 )
-set (SETTINGS_UI_SOURCES
-   settings_ui/SettingsRml.cpp
-)
-set (SETTINGS_UI_HEADERS
-   settings_ui/SettingsRml.h
-)
 set (RELEASE_NOTES_SOURCES
    release_notes/Markdown.cpp
    release_notes/ReleaseNotesRml.cpp
@@ -751,7 +749,6 @@ if (ANDROID)
       ${UTIL_SOURCES}       ${UTIL_HEADERS}
       ${RMLUI_SDL_SOURCES}  ${RMLUI_SDL_HEADERS}
       ${INSPECTOR_SOURCES}  ${INSPECTOR_HEADERS}
-      ${SETTINGS_UI_SOURCES} ${SETTINGS_UI_HEADERS}
       ${RELEASE_NOTES_SOURCES} ${RELEASE_NOTES_HEADERS}
       ${CLI_SOURCES}        ${CLI_HEADERS}
       ${PCH_HEADERS}
@@ -766,7 +763,6 @@ else ()
       ${UTIL_SOURCES}       ${UTIL_HEADERS}
       ${RMLUI_SDL_SOURCES}  ${RMLUI_SDL_HEADERS}
       ${INSPECTOR_SOURCES}  ${INSPECTOR_HEADERS}
-      ${SETTINGS_UI_SOURCES} ${SETTINGS_UI_HEADERS}
       ${RELEASE_NOTES_SOURCES} ${RELEASE_NOTES_HEADERS}
       ${CLI_SOURCES}        ${CLI_HEADERS}
       ${PCH_HEADERS}
@@ -890,7 +886,6 @@ source_group ("canvas"     FILES ${CANVAS_SOURCES} ${CANVAS_HEADERS})
 source_group ("updater"    FILES ${UPDATER_SOURCES} ${UPDATER_HEADERS})
 source_group ("logger"     FILES ${LOGGER_SOURCES} ${LOGGER_HEADERS})
 source_group ("inspector"  FILES ${INSPECTOR_SOURCES} ${INSPECTOR_HEADERS})
-source_group ("settings_ui" FILES ${SETTINGS_UI_SOURCES} ${SETTINGS_UI_HEADERS})
 source_group ("release_notes" FILES ${RELEASE_NOTES_SOURCES} ${RELEASE_NOTES_HEADERS})
 source_group ("cli"        FILES ${CLI_SOURCES} ${CLI_HEADERS})
 source_group ("Source Files" FILES ${PCH_HEADERS})

@@ -180,6 +180,7 @@ xcopy /Y /I "$(RubidiumRoot)\pkg\logo.png" "$(OutDir)images\"</Command>
     <ClCompile Include="..\src\main_Win32.cpp" />
     <ClCompile Include="..\src\shell\App.cpp" />
     <ClCompile Include="..\src\shell\AppFrameTab.cpp" />
+    <ClCompile Include="..\src\shell\TabHud.cpp" />
     <!-- shell -->
     <ClCompile Include="..\src\shell\App_Win32.cpp" />
     <ClCompile Include="..\src\shell\AppFrame.cpp" />
@@ -198,7 +199,6 @@ xcopy /Y /I "$(RubidiumRoot)\pkg\logo.png" "$(OutDir)images\"</Command>
     <!-- inspector (new — RmlUi) -->
     <ClCompile Include="..\src\inspector\InspectorRml.cpp" />
     <ClCompile Include="..\src\inspector\preview3d\Preview3D.cpp" />
-    <ClCompile Include="..\src\settings_ui\SettingsRml.cpp" />
     <ClCompile Include="..\src\release_notes\Markdown.cpp" />
     <ClCompile Include="..\src\release_notes\ReleaseNotesRml.cpp" />
     <ClCompile Include="..\src\inspector\common\Button.cpp" />
@@ -264,6 +264,7 @@ xcopy /Y /I "$(RubidiumRoot)\pkg\logo.png" "$(OutDir)images\"</Command>
     <ClInclude Include="..\src\resource.h" />
     <ClInclude Include="..\src\Native.h" />
     <ClInclude Include="..\src\shell\AppFrameTab.h" />
+    <ClInclude Include="..\src\shell\TabHud.h" />
     <ClInclude Include="..\src\shell\AppFrameTab_SDL.h" />
     <ClInclude Include="..\src\shell\App_SDL.h" />
     <ClInclude Include="..\src\shell\App_Win32.h" />
@@ -295,7 +296,6 @@ xcopy /Y /I "$(RubidiumRoot)\pkg\logo.png" "$(OutDir)images\"</Command>
     <!-- inspector -->
     <ClInclude Include="..\src\inspector\InspectorRml.h" />
     <ClInclude Include="..\src\inspector\preview3d\Preview3D.h" />
-    <ClInclude Include="..\src\settings_ui\SettingsRml.h" />
     <ClInclude Include="..\src\release_notes\Markdown.h" />
     <ClInclude Include="..\src\release_notes\ReleaseNotesRml.h" />
     <ClInclude Include="..\src\inspector\common\Button.h" />

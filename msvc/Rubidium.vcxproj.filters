@@ -55,9 +55,6 @@
     <Filter Include="src\rmlui_sdl">
       <UniqueIdentifier>{EA186C3B-F475-4171-AE8H-F8F6FC4D6G8C}</UniqueIdentifier>
     </Filter>
-    <Filter Include="src\settings_ui">
-      <UniqueIdentifier>{DA075B2A-F364-4060-AD70-E7E5FB3C5008}</UniqueIdentifier>
-    </Filter>
     <Filter Include="src\release_notes">
       <UniqueIdentifier>{DA075B2A-F364-4060-AD70-E7E5FB3C5009}</UniqueIdentifier>
     </Filter>
@@ -114,9 +111,6 @@
     </ClCompile>
     <ClCompile Include="..\src\inspector\InspectorRml.cpp">
       <Filter>src\inspector</Filter>
-    </ClCompile>
-    <ClCompile Include="..\src\settings_ui\SettingsRml.cpp">
-      <Filter>src\settings_ui</Filter>
     </ClCompile>
     <ClCompile Include="..\src\release_notes\Markdown.cpp">
       <Filter>src\release_notes</Filter>
@@ -280,6 +274,9 @@
     <ClCompile Include="..\src\shell\AppFrameTab.cpp">
       <Filter>src\shell</Filter>
     </ClCompile>
+    <ClCompile Include="..\src\shell\TabHud.cpp">
+      <Filter>src\shell</Filter>
+    </ClCompile>
     <ClCompile Include="..\src\shell\App.cpp">
       <Filter>src\shell</Filter>
     </ClCompile>
@@ -367,9 +364,6 @@
     <ClInclude Include="..\src\inspector\preview3d\Preview3D.h">
       <Filter>src\inspector\preview3d</Filter>
     </ClInclude>
-    <ClInclude Include="..\src\settings_ui\SettingsRml.h">
-      <Filter>src\settings_ui</Filter>
-    </ClInclude>
     <ClInclude Include="..\src\release_notes\Markdown.h">
       <Filter>src\release_notes</Filter>
     </ClInclude>
@@ -425,6 +419,9 @@
       <Filter>src\rmlui_sdl</Filter>
     </ClInclude>
     <ClInclude Include="..\src\shell\AppFrameTab.h">
+      <Filter>src\shell</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\shell\TabHud.h">
       <Filter>src\shell</Filter>
     </ClInclude>
     <ClInclude Include="..\src\shell\App_Win32.h">

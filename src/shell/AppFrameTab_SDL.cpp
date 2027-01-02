@@ -24,9 +24,15 @@ using namespace RUBIDIUM;
 class CONTEXT_HOST : public SNEEZE::ICONTEXT
 {
 public:
-   CONTEXT_HOST (RUBIDIUM::INSPECTOR_RML** ppInspectorRml) :
-      m_ppInspectorRml (ppInspectorRml)
+   CONTEXT_HOST (RUBIDIUM::INSPECTOR_RML** ppInspectorRml, TABHUD* pTabHud) :
+      m_ppInspectorRml (ppInspectorRml),
+      m_pTabHud        (pTabHud)
    {
+   }
+
+   void OnPrimaryOpened (SNEEZE::FABRIC* pFabric, const std::string& sUrl, SNEEZE::USER_DEFAULT& User) override
+   {
+      m_pTabHud->Primary_Opened (pFabric, sUrl, User);
    }
 
    void OnNetworkCacheCreated (SNEEZE::CACHE* pCache) override
@@ -107,6 +113,7 @@ public:
 
 private:
    INSPECTOR_RML** m_ppInspectorRml;
+   TABHUD*         m_pTabHud;
 };
 
 /*******************************************************************************************************************************
@@ -150,9 +157,8 @@ APPFRAMETAB_SDL::APPFRAMETAB_SDL (SNEEZE::ENGINE* pSneeze, LOGGER* pLogger) :
    m_pViewport     (nullptr),
    m_pCtxHost      (nullptr),
    m_pVPHost       (nullptr),
-   m_pHud          (nullptr),
+   m_pTabHud       (nullptr),
    m_pDesktop      (nullptr),
-   m_sTitle        ("New Tab"),
    m_eSession      (SNEEZE::CONTEXT::kSESSION_PERSISTENT),
    m_bActive       (false),
    m_bInputBlocked (false),
@@ -176,7 +182,7 @@ APPFRAMETAB_SDL::~APPFRAMETAB_SDL ()
    delete m_pCanvas;
    m_pCanvas = nullptr;
 
-   delete m_pHud;
+   delete m_pTabHud;
    delete m_pVPHost;
    delete m_pCtxHost;
 }
@@ -205,9 +211,9 @@ bool APPFRAMETAB_SDL::Init (void* pParentNative, int nContentTop, int nWidth, in
          m_pInspectorRml->SetEngine (m_pSneeze);
       }
 
-      m_pCtxHost = new CONTEXT_HOST (&m_pInspectorRml);
+      m_pTabHud  = new TABHUD (this, m_pSneeze);
+      m_pCtxHost = new CONTEXT_HOST (&m_pInspectorRml, m_pTabHud);
       m_pVPHost  = new VIEWPORT_HOST_SDL (m_pCanvas);
-      m_pHud     = new SNEEZE::HUD (m_pSneeze);
       m_pDesktop = new SNEEZE::DESKTOP (m_pSneeze);
 
       m_sUrl = APPNATIVE::GetInstance ()->Storage_Get (SNEEZE::kSILO_SCOPE_PERMANENT_USER, "homepage", PRODUCT_HOME_URL).get<std::string> ();
@@ -222,10 +228,14 @@ bool APPFRAMETAB_SDL::CreateContext (bool bReset)
 {
    bool bResult = false;
 
+   m_pTabHud->Context_Opening (m_sUrl, m_eSession);
+
    if ((m_pContext = m_pSneeze->Context_Open (m_pCtxHost, m_sUrl, m_eSession, bReset)) != nullptr)
    {
+      m_pTabHud->Context_Opened (m_pContext);
+
       m_pViewport = m_pContext->Viewport ();
-      m_pViewport->Hud          (m_pHud);
+      m_pViewport->Hud          (m_pTabHud->Hud ());
       m_pViewport->Desktop      (m_pDesktop);
       m_pViewport->DisplayScale (m_pCanvas->DisplayScale ());
 
@@ -255,9 +265,11 @@ void APPFRAMETAB_SDL::DestroyContext ()
 
    if (m_pContext)
    {
+      m_pTabHud->Context_Closing ();
       m_pSneeze->Context_Close (m_pContext);
       m_pContext  = nullptr;
       m_pViewport = nullptr;
+      m_pTabHud->Context_Closed ();
    }
 }
 
@@ -268,6 +280,26 @@ void APPFRAMETAB_SDL::ProcessInput ()
 
    if (m_pInspectorRml)
       m_pInspectorRml->ProcessPendingFiles ();
+}
+
+void APPFRAMETAB_SDL::Tick ()
+{
+   m_pTabHud->Tick ();
+}
+
+// The loop comes around every 16 ms by itself.
+void APPFRAMETAB_SDL::TabHud_Wake ()
+{
+}
+
+void APPFRAMETAB_SDL::TabHud_Go (const std::string& sUrl)
+{
+   Url (sUrl);
+}
+
+void APPFRAMETAB_SDL::TabHud_Reload ()
+{
+   Reload (false);
 }
 
 void APPFRAMETAB_SDL::ApplyMovementKeyEvent (SDL_Event& Event)
@@ -321,12 +353,10 @@ void APPFRAMETAB_SDL::ToggleInspector ()
       m_pInspectorRml->Toggle ();
 }
 
-const std::string& APPFRAMETAB_SDL::Title () const { return m_sTitle; }
+TABHUD*            APPFRAMETAB_SDL::TabHud () const { return m_pTabHud; }
 const std::string& APPFRAMETAB_SDL::Url   () const { return m_sUrl; }
 CANVAS*            APPFRAMETAB_SDL::Canvas () const { return m_pCanvas; }
 SNEEZE::VIEWPORT*  APPFRAMETAB_SDL::Viewport () const { return m_pViewport; }
-
-void APPFRAMETAB_SDL::Title (const std::string& sTitle) { m_sTitle = sTitle; }
 
 void APPFRAMETAB_SDL::Url (const std::string& sUrl)
 {

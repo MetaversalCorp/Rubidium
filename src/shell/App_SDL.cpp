@@ -388,7 +388,7 @@ public:
          }
 
          if (bPendingUrl  &&  !m_apAppFrame.empty ())
-            static_cast<APPFRAME_SDL*> (m_apAppFrame.front ())->Chrome_OnUrlSubmit (sPendingUrl);
+            static_cast<APPFRAME_SDL*> (m_apAppFrame.front ())->Navigate (sPendingUrl);
 #endif
 
          // Defer the "Release Notes" popup until the chrome window has pumped for a
@@ -565,6 +565,33 @@ public:
                continue;
             }
 #endif
+
+            // Ctrl+L (Command+L on macOS) opens the drawer with the cursor in its
+            // URL box. Mirrors the Win32 accelerator.
+#if defined(RUBIDIUM_PLATFORM_MACOS)
+            const SDL_Keymod nMod_Address = SDL_KMOD_GUI;
+#else
+            const SDL_Keymod nMod_Address = SDL_KMOD_CTRL;
+#endif
+
+            if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_L && !ev.key.repeat
+                && (ev.key.mod & nMod_Address))
+            {
+               for (APPFRAME* pAppFrame : m_apAppFrame)
+                  if (static_cast<APPFRAME_SDL*> (pAppFrame)->OwnsWindowID (ev.key.windowID))
+                     static_cast<APPFRAME_SDL*> (pAppFrame)->Address_Open ();
+               continue;
+            }
+
+            // Ctrl on macOS too, where Cmd+M minimizes the window.
+            if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_M && !ev.key.repeat
+                && (ev.key.mod & SDL_KMOD_CTRL))
+            {
+               for (APPFRAME* pAppFrame : m_apAppFrame)
+                  if (static_cast<APPFRAME_SDL*> (pAppFrame)->OwnsWindowID (ev.key.windowID))
+                     static_cast<APPFRAME_SDL*> (pAppFrame)->Menu_Toggle ();
+               continue;
+            }
 
             if (m_pAppFrame_Active  &&  static_cast<APPFRAME_SDL*> (m_pAppFrame_Active)->Typing (ev))
                continue;

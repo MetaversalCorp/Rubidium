@@ -33,6 +33,8 @@
 #define IDM_RELOAD_RESET               0x0206
 #define IDM_SETTINGS                   0x0207
 #define IDM_RELEASE_NOTES              0x0208
+#define IDM_ADDRESS                    0x0209
+#define IDM_MENU                       0x020A
 #define IDM_INSPECTOR_RML              0x0280
 #define IDM_DEVELOPER_WINDOW           0x0290
 #define IDM_DEVELOPER_GUIDES_ORBIT     0x0291

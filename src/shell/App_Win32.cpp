@@ -224,6 +224,8 @@ public:
 
       m_hAccel = LoadAccelerators (m_hInstance, MAKEINTRESOURCE (IDR_ACCEL));
 
+      WPARAM nKey_Shortcut = 0;      // the key of the last shortcut, until another is pressed
+
       while (bResult)
       {
          while (bResult  &&  PeekMessageW (&msg, nullptr, 0, 0, PM_REMOVE))
@@ -237,10 +239,22 @@ public:
             {
                HWND hActive = m_pAppFrame_Active ? (HWND)m_pAppFrame_Active->NativeWindow () : HWND_DESKTOP;
 
-               if (hActive == HWND_DESKTOP  ||  !TranslateAcceleratorW (hActive, m_hAccel, &msg))
+               // A shortcut is done once for each press, however long it is held.
+               bool bPress  = (msg.message == WM_KEYDOWN  &&  (HIWORD (msg.lParam) & KF_REPEAT) == 0);
+               bool bRepeat = (msg.message == WM_KEYDOWN  &&  !bPress  &&  msg.wParam == nKey_Shortcut);
+
+               if (bPress)
+                  nKey_Shortcut = 0;
+
+               if (!bRepeat)
                {
-                  TranslateMessage (&msg);
-                  DispatchMessageW (&msg);
+                  if (hActive != HWND_DESKTOP  &&  TranslateAcceleratorW (hActive, m_hAccel, &msg))
+                     nKey_Shortcut = msg.wParam;
+                  else
+                  {
+                     TranslateMessage (&msg);
+                     DispatchMessageW (&msg);
+                  }
                }
             }
          }

@@ -16,7 +16,7 @@
 // iOS, Android). Mirrors the Win32 APPFRAME_NATIVE: it owns an array of
 // per-tab objects (APPFRAMETAB_SDL) and switches the active tab.
 //
-// On Linux it also owns a CHROME_RML window (tab strip + URL bar) and the
+// On Linux it also owns a CHROME_RML window (the tab strip) and the
 // per-tab Filament canvases are reparented as X11 children of the chrome
 // window. On macOS / iOS / Android there is no chrome window: a single tab is
 // created whose canvas reuses the host SDL window directly.
@@ -26,7 +26,6 @@
 
 #include "shell/ChromeRml.h"
 #include "shell/AppFrameTab_SDL.h"
-#include "settings_ui/SettingsRml.h"
 
 #include <SDL3/SDL_events.h>
 
@@ -39,7 +38,7 @@ namespace RUBIDIUM {
 
 #define TAB_MAX_COUNT 24
 
-class APPFRAME_SDL : public APPFRAME, public ICHROME_HOST, public ISETTINGS_HOST
+class APPFRAME_SDL : public APPFRAME, public ICHROME_HOST
 {
 public:
    APPFRAME_SDL (IAPPWINDOW* pController, SNEEZE::ENGINE* pSneeze, LOGGER* pLogger);
@@ -51,6 +50,15 @@ public:
    void ProcessInput ()   override;
    void ToggleInspector () override;
    void Reload (bool bReset);
+
+   // Takes the tab in front to a URL.
+   void Navigate (const std::string& sUrl);
+
+   // Opens the drawer of the tab in front, with the cursor in its URL box.
+   void Address_Open ();
+
+   // Brings out the HUD's menu in the tab in front, or puts it away.
+   void Menu_Toggle ();
 
    // Track viewport movement keys from SDL key events routed to any window in
    // this frame (chrome, canvas, inspector). The canvas child rarely receives
@@ -71,7 +79,7 @@ public:
    void Chrome_OnTabSelect (int nTabIx)              override;
    void Chrome_OnTabClose  (int nTabIx)              override;
    void Chrome_OnTabAdd    ()                        override;
-   void Chrome_OnUrlSubmit (const std::string& sUrl) override;
+   void Chrome_OnTabReload ()                        override;
    void Chrome_OnExit      ()                        override;
    void Chrome_OnNewWindow (SNEEZE::CONTEXT::eSESSION eSession) override;
    void Chrome_OnToggleInspector ()                  override;
@@ -80,10 +88,6 @@ public:
    void Chrome_OnSettings ()                         override;
    void Chrome_OnReleaseNotes ()                     override;
    void Chrome_OnUpdate ()                           override;
-   std::vector<std::string> Chrome_UrlHistory (const std::string& sQuery) const override;
-
-   // ISETTINGS_HOST
-   SNEEZE::VIEWPORT* Settings_Viewport ()            override;
 
    // True if nWindowID is this frame's chrome window or its active tab's
    // canvas window -- used to scope global hotkeys (F12) to the focused frame.
@@ -121,15 +125,8 @@ protected:
    int                       m_nTabCount;
    int                       m_nTabIx_Active;
 
-   // One Settings window per browser window, showing its tab in front.
-   SETTINGS_RML*             m_pSettingsRml;
-
    SNEEZE::CONTEXT::eSESSION m_eSession;
    bool                      m_bOpen;
-
-   // Previous frame's canvas mouse-button state, for the rising-edge test that
-   // releases address-bar focus on the first click into the 3D view.
-   bool                      m_bCanvasMouseDown;
 
    // The window taking text for a field in the HUD or the scene, 0 for none,
    // and the place it was last given for an on-screen keyboard.
